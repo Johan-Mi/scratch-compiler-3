@@ -268,7 +268,7 @@ fn lower_expression(
         | ast::Expression::HexadecimalNumber(_)
         | ast::Expression::String(_)
         | ast::Expression::KwFalse(_)
-        | ast::Expression::KwTrue(_) => constant::eval_expression_simple(expression, c.code_map)
+        | ast::Expression::KwTrue(_) => constant::eval_literal(expression, c.code_map)
             .into_iter()
             .map(mir::Value::Constant)
             .collect::<Vec<_>>()

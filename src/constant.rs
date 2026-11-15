@@ -76,7 +76,7 @@ fn eval_expression(
         | ast::Expression::OctalNumber(_)
         | ast::Expression::HexadecimalNumber(_)
         | ast::Expression::KwFalse(_)
-        | ast::Expression::KwTrue(_) => eval_expression_simple(expression, e.code_map),
+        | ast::Expression::KwTrue(_) => eval_literal(expression, e.code_map),
         ast::Expression::Variable(_) => {
             e.diagnostics.error(
                 "reading variables is not yet supported at compile time",
@@ -126,7 +126,7 @@ fn eval_expression(
     })
 }
 
-pub fn eval_expression_simple(
+pub fn eval_literal(
     expression: ast::Expression,
     code_map: &codemap::CodeMap,
 ) -> Vec<mir::Constant> {
