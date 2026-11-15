@@ -1,7 +1,7 @@
 use crate::{ast, mir};
 use map::Id;
 use sb3_builder::{self as sb3, block};
-use std::{collections::HashMap, error::Error, fs::File};
+use std::{collections::HashMap, fs::File};
 
 pub fn compile(
     code_map: &codemap::CodeMap,
@@ -9,9 +9,9 @@ pub fn compile(
     ast: ast::Program,
     mir: &mir::Program,
     output_path: &str,
-) -> Result<(), Box<dyn Error>> {
+) -> Result<(), String> {
     let mut project = sb3::Project::default();
-    let output_file = File::create(output_path)?;
+    let output_file = File::create(output_path).map_err(|err| err.to_string())?;
     for sprite in ast.documents().flat_map(ast::Document::sprites) {
         let mut target = {
             let span = sprite.name().unwrap().span();
@@ -27,7 +27,9 @@ pub fn compile(
         for costume in sprite.costumes() {
             let costume_name = &string_literals[&costume.name().span().low()];
             let path = string_literals[&costume.path().unwrap().span().low()].as_ref();
-            target.add_costume(sb3::Costume::from_file(costume_name, path)?);
+            target.add_costume(
+                sb3::Costume::from_file(costume_name, path).map_err(|err| err.to_string())?,
+            );
         }
 
         let constant = |it: mir::Constant| match it {
@@ -111,7 +113,7 @@ pub fn compile(
             compiler.function(it, body);
         }
     }
-    project.finish(output_file)
+    project.finish(output_file).map_err(|err| err.to_string())
 }
 
 struct Compiler<'src, 'project> {
