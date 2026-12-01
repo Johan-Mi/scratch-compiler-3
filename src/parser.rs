@@ -27,6 +27,7 @@ pub fn parse(
     Parser {
         builder,
         tokens,
+        file,
         eof_span: file.span.subspan(len, len),
         diagnostics,
         builtin,
@@ -184,6 +185,7 @@ impl K {
 struct Parser<'src> {
     builder: &'src mut cst::Builder<K>,
     tokens: &'src [(K, Span)],
+    file: &'src codemap::File,
     eof_span: Span,
     diagnostics: &'src mut Diagnostics,
     builtin: bool,
@@ -240,6 +242,12 @@ impl Parser<'_> {
     fn checkpoint(&mut self) -> cst::Checkpoint {
         self.skip_trivia();
         self.builder.checkpoint(self.peek_span())
+    }
+
+    fn next_token_is_after_newline(&self) -> bool {
+        self.tokens.first().is_some_and(|&(kind, span)| {
+            kind == K::Trivia && self.file.source_slice(span).contains('\n')
+        })
     }
 
     fn parse_anything(&mut self) {
@@ -533,7 +541,9 @@ impl Parser<'_> {
             let span = self.peek_span();
             self.diagnostics.error("expected `=`", [primary(span, "")]);
         }
-        self.parse_expression();
+        if !self.next_token_is_after_newline() {
+            self.parse_expression();
+        }
         self.builder.finish_node();
     }
 
