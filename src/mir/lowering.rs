@@ -241,7 +241,7 @@ fn lower_expression(
 ) -> Bundle {
     match expression {
         ast::Expression::Parenthesized(it) => lower_expression(it.inner().unwrap(), basic_block, c),
-        ast::Expression::Variable(it) => lower_variable(it, basic_block, c),
+        ast::Expression::Variable(it) => lower_variable(it, basic_block, c).into(),
         ast::Expression::FunctionCall(it) => {
             lower_call(expression, &mut it.arguments().iter(), basic_block, c)
         }
@@ -303,11 +303,15 @@ fn lower_expression(
             let mut arguments = std::iter::once(it.caller()).chain(it.arguments().iter());
             lower_call(expression, &mut arguments, basic_block, c)
         }
-        ast::Expression::FieldAccess(it) => lower_field_access(it, basic_block, c),
+        ast::Expression::FieldAccess(it) => lower_field_access(it, basic_block, c).into(),
     }
 }
 
-fn lower_variable(it: ast::Variable, basic_block: Id<mir::BasicBlock>, c: &mut Context) -> Bundle {
+fn lower_variable(
+    it: ast::Variable,
+    basic_block: Id<mir::BasicBlock>,
+    c: &mut Context,
+) -> Vec<mir::Value> {
     let definition = c.resolved_variables[&it.unmanaged()];
     if let Some(variables) = c.variables.get(&definition) {
         let basic_block = &mut c.program.basic_blocks[basic_block].0;
@@ -336,14 +340,13 @@ fn lower_variable(it: ast::Variable, basic_block: Id<mir::BasicBlock>, c: &mut C
             .map(|index| mir::Value::FunctionParameter { index })
             .collect()
     }
-    .into()
 }
 
 fn lower_field_access(
     access: ast::FieldAccess,
     basic_block: Id<mir::BasicBlock>,
     c: &mut Context,
-) -> Bundle {
+) -> Vec<mir::Value> {
     let mut values = lower_expression(access.aggregate(), basic_block, c).values();
     let ty = c.typing.expression_types[&access.aggregate().unmanaged()];
     assert_eq!(ty::Shape::Flat, ty.shape);
@@ -366,7 +369,7 @@ fn lower_field_access(
         })
         .unwrap();
     let range = c.layouts[&ty.unmanaged()][field_index];
-    values.drain(range).collect::<Vec<_>>().into()
+    values.drain(range).collect()
 }
 
 fn lower_lvalue(
@@ -452,7 +455,7 @@ fn lower_call(
     );
 
     if function.body().is_none() {
-        return lower_intrinsic_call(function, arguments, basic_block, c);
+        return lower_intrinsic_call(function, arguments, basic_block, c).into();
     }
 
     let function = c.functions[&function.unmanaged()];
@@ -478,7 +481,7 @@ fn lower_intrinsic_call(
     arguments: Vec<Bundle>,
     basic_block: Id<mir::BasicBlock>,
     c: &mut Context,
-) -> Bundle {
+) -> Vec<mir::Value> {
     let name = function.name().unwrap().span();
     match c.code_map.find_file(name.low()).source_slice(name) {
         "get" => {
@@ -490,14 +493,14 @@ fn lower_intrinsic_call(
             let ops = std::iter::zip(refs.refs(), values.values())
                 .map(|(target, value)| c.program.ops.insert(mir::Op::Store { target, value }));
             c.program.basic_blocks[basic_block].0.extend(ops);
-            Bundle::Values(Vec::new())
+            Vec::new()
         }
         "push" => {
             let [lists, values] = arguments.try_into().ok().unwrap();
             let ops = std::iter::zip(lists.lists(), values.values())
                 .map(|(list, value)| c.program.ops.insert(mir::Op::Push { list, value }));
             c.program.basic_blocks[basic_block].0.extend(ops);
-            Bundle::Values(Vec::new())
+            Vec::new()
         }
         "delete" => {
             let [lists, values] = arguments.try_into().ok().unwrap();
@@ -505,21 +508,21 @@ fn lower_intrinsic_call(
             let lists = lists.lists().into_iter();
             let ops = lists.map(|list| c.program.ops.insert(mir::Op::Delete { list, index }));
             c.program.basic_blocks[basic_block].0.extend(ops);
-            Bundle::Values(Vec::new())
+            Vec::new()
         }
         "pop" => {
             let [lists] = arguments.try_into().ok().unwrap();
             let lists = lists.lists().into_iter();
             let ops = lists.map(|list| c.program.ops.insert(mir::Op::DeleteLast(list)));
             c.program.basic_blocks[basic_block].0.extend(ops);
-            Bundle::Values(Vec::new())
+            Vec::new()
         }
         "delete-all" => {
             let [lists] = arguments.try_into().ok().unwrap();
             let lists = lists.lists().into_iter();
             let ops = lists.map(|list| c.program.ops.insert(mir::Op::DeleteAll(list)));
             c.program.basic_blocks[basic_block].0.extend(ops);
-            Bundle::Values(Vec::new())
+            Vec::new()
         }
         "insert" => {
             let [lists, values, index] = arguments.try_into().ok().unwrap();
@@ -527,7 +530,7 @@ fn lower_intrinsic_call(
             let ops = std::iter::zip(lists.lists(), values.values())
                 .map(|(list, value)| c.program.ops.insert(mir::Op::Insert { list, value, index }));
             c.program.basic_blocks[basic_block].0.extend(ops);
-            Bundle::Values(Vec::new())
+            Vec::new()
         }
         "replace-last" => {
             let [lists, values] = arguments.try_into().ok().unwrap();
@@ -535,7 +538,7 @@ fn lower_intrinsic_call(
             let ops = std::iter::zip(lists.map(|list| mir::Ref::Last { list }), values.values())
                 .map(|(target, value)| c.program.ops.insert(mir::Op::Store { target, value }));
             c.program.basic_blocks[basic_block].0.extend(ops);
-            Bundle::Values(Vec::new())
+            Vec::new()
         }
         "last" => {
             let [lists] = arguments.try_into().ok().unwrap();
@@ -547,25 +550,25 @@ fn lower_intrinsic_call(
             let [list] = lists.lists().try_into().ok().unwrap();
             let [value] = values.values().try_into().ok().unwrap();
             let op = c.program.ops.insert(mir::Op::Index { list, value });
-            Vec::from([mir::Value::Op(op)]).into()
+            [mir::Value::Op(op)].into()
         }
         "length" if let [Bundle::Lists(lists)] = &*arguments => {
             let [list, ..] = **lists else {
                 todo!("lower length([]ZST)");
             };
             let op = c.program.ops.insert(mir::Op::Length(list));
-            Vec::from([mir::Value::Op(op)]).into()
+            [mir::Value::Op(op)].into()
         }
         "contains" if let [Bundle::Lists(lists), Bundle::Values(values)] = &*arguments => {
             let [list] = (**lists).try_into().ok().unwrap();
             let [value] = (**values).try_into().ok().unwrap();
             let op = c.program.ops.insert(mir::Op::Contains { list, value });
-            Vec::from([mir::Value::Op(op)]).into()
+            [mir::Value::Op(op)].into()
         }
         "not" => {
             let [values] = arguments.try_into().ok().unwrap();
             let [value] = values.values().try_into().ok().unwrap();
-            Vec::from([mir::Value::Op(c.program.ops.insert(mir::Op::Not(value)))]).into()
+            [mir::Value::Op(c.program.ops.insert(mir::Op::Not(value)))].into()
         }
         _ => {
             let arguments = arguments.into_iter().flat_map(Bundle::values).collect();
@@ -575,8 +578,7 @@ fn lower_intrinsic_call(
             (return_ty != ty::Base::Unit)
                 .then_some(mir::Value::Op(op))
                 .into_iter()
-                .collect::<Vec<_>>()
-                .into()
+                .collect()
         }
     }
 }
@@ -585,15 +587,14 @@ fn load(
     sources: impl Iterator<Item = mir::Ref>,
     basic_block: Id<mir::BasicBlock>,
     c: &mut Context,
-) -> Bundle {
+) -> Vec<mir::Value> {
     let basic_block = &mut c.program.basic_blocks[basic_block].0;
     let start = basic_block.len();
     basic_block.extend(sources.map(|source| c.program.ops.insert(mir::Op::Load { source })));
     basic_block[start..]
         .iter()
         .map(|&it| mir::Value::Op(it))
-        .collect::<Vec<_>>()
-        .into()
+        .collect()
 }
 
 enum Bundle {
