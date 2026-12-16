@@ -300,8 +300,7 @@ fn lower_expression(
             lower_expression(it.inner().unwrap(), basic_block, c)
         }
         ast::Expression::MethodCall(it) => {
-            let mut arguments = std::iter::once(it.caller()).chain(it.arguments());
-            lower_call(expression, &mut arguments, basic_block, c)
+            lower_call(expression, &mut it.arguments(), basic_block, c)
         }
         ast::Expression::FieldAccess(it) => lower_field_access(it, basic_block, c).into(),
     }

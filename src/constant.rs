@@ -59,10 +59,7 @@ fn eval_expression(
             let mut arguments = [it.lhs().unwrap(), it.rhs().unwrap()].into_iter();
             eval_call(e, expression, &mut arguments)?
         }
-        ast::Expression::MethodCall(it) => {
-            let mut arguments = std::iter::once(it.caller()).chain(it.arguments());
-            eval_call(e, expression, &mut arguments)?
-        }
+        ast::Expression::MethodCall(it) => eval_call(e, expression, &mut it.arguments())?,
         ast::Expression::TypeAscription(it) => eval_expression(e, it.inner().unwrap())?,
         ast::Expression::NamedArgument(it) => eval_expression(e, it.value().unwrap())?,
         ast::Expression::DecimalNumber(it) => {

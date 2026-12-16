@@ -95,7 +95,6 @@ pub enum K {
     Block,
     Variable,
     FunctionCall,
-    Arguments,
     NamedArgument,
     Let,
     If,
@@ -307,13 +306,11 @@ impl Parser<'_> {
     }
 
     fn parse_arguments(&mut self) {
-        self.start_node(K::Arguments);
         assert!(self.eat(K::Lparen));
         while !self.at(K::Eof) && !self.eat(K::Rparen) {
             self.parse_expression();
             let _: bool = self.eat(K::Comma);
         }
-        self.builder.finish_node();
     }
 
     fn parse_list_constructor(&mut self) {

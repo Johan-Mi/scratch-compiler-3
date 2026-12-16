@@ -451,12 +451,7 @@ impl<'src> FunctionCall<'src> {
     }
 
     pub fn arguments(self) -> impl Iterator<Item = Expression<'src>> {
-        children(
-            self.syntax
-                .children()
-                .find(|it| it.kind() == K::Arguments)
-                .unwrap(),
-        )
+        children(self.syntax)
     }
 }
 
@@ -563,21 +558,12 @@ impl<'src> TypeAscription<'src> {
 node!(MethodCall);
 
 impl<'src> MethodCall<'src> {
-    pub fn caller(self) -> Expression<'src> {
-        child(self.syntax).unwrap()
-    }
-
     pub fn name(self) -> cst::Node<'src, K> {
         token(self.syntax, K::Identifier).unwrap()
     }
 
     pub fn arguments(self) -> impl Iterator<Item = Expression<'src>> {
-        children(
-            self.syntax
-                .children()
-                .find(|it| it.kind() == K::Arguments)
-                .unwrap(),
-        )
+        children(self.syntax)
     }
 }
 
