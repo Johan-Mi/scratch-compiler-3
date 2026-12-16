@@ -289,9 +289,7 @@ fn of_actually<'src>(
             let definition = c.resolved_variables.get(&it.unmanaged())?;
             c.variable_types.get(definition).copied()
         }
-        ast::Expression::FunctionCall(it) => {
-            of_call(expression, it.name(), &mut it.arguments().iter(), c)
-        }
+        ast::Expression::FunctionCall(it) => of_call(expression, it.name(), &mut it.arguments(), c),
         ast::Expression::BinaryOperation(it) => of_call(
             expression,
             it.operator(),
@@ -369,7 +367,7 @@ fn of_actually<'src>(
         ast::Expression::MethodCall(it) => of_call(
             expression,
             it.name(),
-            &mut std::iter::once(it.caller()).chain(it.arguments().iter()),
+            &mut std::iter::once(it.caller()).chain(it.arguments()),
             c,
         ),
         ast::Expression::FieldAccess(it) => of_field_access(it, c),

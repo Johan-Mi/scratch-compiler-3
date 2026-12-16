@@ -54,13 +54,13 @@ fn eval_expression(
 ) -> Result<Vec<mir::Constant>, ()> {
     Ok(match expression {
         ast::Expression::Parenthesized(it) => eval_expression(e, it.inner().unwrap())?,
-        ast::Expression::FunctionCall(it) => eval_call(e, expression, &mut it.arguments().iter())?,
+        ast::Expression::FunctionCall(it) => eval_call(e, expression, &mut it.arguments())?,
         ast::Expression::BinaryOperation(it) => {
             let mut arguments = [it.lhs().unwrap(), it.rhs().unwrap()].into_iter();
             eval_call(e, expression, &mut arguments)?
         }
         ast::Expression::MethodCall(it) => {
-            let mut arguments = std::iter::once(it.caller()).chain(it.arguments().iter());
+            let mut arguments = std::iter::once(it.caller()).chain(it.arguments());
             eval_call(e, expression, &mut arguments)?
         }
         ast::Expression::TypeAscription(it) => eval_expression(e, it.inner().unwrap())?,

@@ -450,16 +450,13 @@ impl<'src> FunctionCall<'src> {
         token(self.syntax, K::Identifier).unwrap()
     }
 
-    pub fn arguments(self) -> Arguments<'src> {
-        child(self.syntax).unwrap()
-    }
-}
-
-node!(Arguments);
-
-impl<'src> Arguments<'src> {
-    pub fn iter(self) -> impl Iterator<Item = Expression<'src>> {
-        children(self.syntax)
+    pub fn arguments(self) -> impl Iterator<Item = Expression<'src>> {
+        children(
+            self.syntax
+                .children()
+                .find(|it| it.kind() == K::Arguments)
+                .unwrap(),
+        )
     }
 }
 
@@ -574,8 +571,13 @@ impl<'src> MethodCall<'src> {
         token(self.syntax, K::Identifier).unwrap()
     }
 
-    pub fn arguments(self) -> Arguments<'src> {
-        child(self.syntax).unwrap()
+    pub fn arguments(self) -> impl Iterator<Item = Expression<'src>> {
+        children(
+            self.syntax
+                .children()
+                .find(|it| it.kind() == K::Arguments)
+                .unwrap(),
+        )
     }
 }
 

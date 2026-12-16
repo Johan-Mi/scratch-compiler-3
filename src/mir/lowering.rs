@@ -243,7 +243,7 @@ fn lower_expression(
         ast::Expression::Parenthesized(it) => lower_expression(it.inner().unwrap(), basic_block, c),
         ast::Expression::Variable(it) => lower_variable(it, basic_block, c).into(),
         ast::Expression::FunctionCall(it) => {
-            lower_call(expression, &mut it.arguments().iter(), basic_block, c)
+            lower_call(expression, &mut it.arguments(), basic_block, c)
         }
         ast::Expression::BinaryOperation(it) => {
             let mut arguments = [it.lhs().unwrap(), it.rhs().unwrap()].into_iter();
@@ -300,7 +300,7 @@ fn lower_expression(
             lower_expression(it.inner().unwrap(), basic_block, c)
         }
         ast::Expression::MethodCall(it) => {
-            let mut arguments = std::iter::once(it.caller()).chain(it.arguments().iter());
+            let mut arguments = std::iter::once(it.caller()).chain(it.arguments());
             lower_call(expression, &mut arguments, basic_block, c)
         }
         ast::Expression::FieldAccess(it) => lower_field_access(it, basic_block, c).into(),
