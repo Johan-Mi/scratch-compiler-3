@@ -3,7 +3,7 @@ pub mod layout;
 use crate::ast::{self, Node};
 use crate::diagnostics::{Diagnostics, primary};
 use crate::{name, parser::K};
-use codemap::{CodeMap, Span};
+use codemap::CodeMap;
 use std::{collections::HashMap, fmt};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -289,9 +289,7 @@ fn of_actually<'src>(
             let definition = c.resolved_variables.get(&it.unmanaged())?;
             c.variable_types.get(definition).copied()
         }
-        ast::Expression::FunctionCall(it) => {
-            of_call(expression, it.function(), &mut it.arguments(), c)
-        }
+        ast::Expression::FunctionCall(it) => of_call(it, expression.unmanaged(), c),
         ast::Expression::Index(it) => {
             let ty = if let Some(lhs) = it.lhs()
                 && let Some(ty) = of(lhs, None, c)
@@ -515,25 +513,20 @@ fn evaluate<'src>(
 }
 
 fn of_call<'src>(
-    expression: ast::Expression,
-    name: cst::Node<K>,
-    arguments: &mut dyn Iterator<Item = ast::Expression<'src>>,
+    call: ast::FunctionCall<'src>,
+    unmanaged: ast::ExpressionUnmanaged,
     c: &mut Checker<'_, 'src>,
 ) -> Option<Type<'src>> {
-    let function_like = resolve_call(name.span(), arguments, c)?;
-    assert!(
-        c.resolved_calls
-            .insert(expression.unmanaged(), function_like)
-            .is_none()
-    );
+    let function_like = resolve_call(call, c)?;
+    assert!(c.resolved_calls.insert(unmanaged, function_like).is_none());
     returned_by(function_like, c.type_expressions)
 }
 
 fn resolve_call<'src>(
-    name: Span,
-    arguments: &mut dyn Iterator<Item = ast::Expression<'src>>,
+    call: ast::FunctionCall<'src>,
     c: &mut Checker<'_, 'src>,
 ) -> Option<ast::FunctionLike<'src>> {
+    let name = call.function().span();
     let file = c.code_map.find_file(name.low());
     let name_text = file.source_slice(name);
 
@@ -568,7 +561,8 @@ fn resolve_call<'src>(
         return None;
     }
 
-    let (labels, argument_types): (Vec<_>, Vec<_>) = arguments
+    let (labels, argument_types): (Vec<_>, Vec<_>) = call
+        .arguments()
         .map(|it| {
             let label = match it {
                 ast::Expression::NamedArgument(it) => Some(file.source_slice(it.name().span())),
