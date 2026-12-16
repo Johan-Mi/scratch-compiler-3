@@ -289,9 +289,8 @@ fn of_actually<'src>(
             let definition = c.resolved_variables.get(&it.unmanaged())?;
             c.variable_types.get(definition).copied()
         }
-        ast::Expression::FunctionCall(it) => of_call(expression, it.name(), &mut it.arguments(), c),
-        ast::Expression::BinaryOperation(it) => {
-            of_call(expression, it.operator(), &mut it.arguments(), c)
+        ast::Expression::FunctionCall(it) => {
+            of_call(expression, it.function(), &mut it.arguments(), c)
         }
         ast::Expression::Index(it) => {
             let ty = if let Some(lhs) = it.lhs()

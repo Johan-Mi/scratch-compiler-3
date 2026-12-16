@@ -347,7 +347,6 @@ pub enum Expression<'src> {
     Parenthesized(Parenthesized<'src>),
     Variable(Variable<'src>),
     FunctionCall(FunctionCall<'src>),
-    BinaryOperation(BinaryOperation<'src>),
     Index(Index<'src>),
     NamedArgument(NamedArgument<'src>),
     DecimalNumber(DecimalNumber<'src>),
@@ -371,7 +370,6 @@ impl<'src> Node<'src> for Expression<'src> {
             K::Parenthesized => Node::cast(node).map(Self::Parenthesized),
             K::Variable => Node::cast(node).map(Self::Variable),
             K::FunctionCall => Node::cast(node).map(Self::FunctionCall),
-            K::BinaryOperation => Node::cast(node).map(Self::BinaryOperation),
             K::Index => Node::cast(node).map(Self::Index),
             K::NamedArgument => Node::cast(node).map(Self::NamedArgument),
             K::DecimalNumber => Node::cast(node).map(Self::DecimalNumber),
@@ -393,7 +391,6 @@ impl<'src> Node<'src> for Expression<'src> {
         match self {
             Self::Variable(inner) => inner.syntax,
             Self::FunctionCall(inner) => inner.syntax,
-            Self::BinaryOperation(inner) => inner.syntax,
             Self::Index(inner) => inner.syntax,
             Self::Parenthesized(inner) => inner.syntax,
             Self::NamedArgument(inner) => inner.syntax,
@@ -443,22 +440,10 @@ node_unmanaged!(VariableDefinition -> VariableDefinitionUnmanaged);
 node!(FunctionCall);
 
 impl<'src> FunctionCall<'src> {
-    pub fn name(self) -> cst::Node<'src, K> {
-        token(self.syntax, K::Identifier).unwrap()
-    }
-
-    pub fn arguments(self) -> impl Iterator<Item = Expression<'src>> {
-        children(self.syntax)
-    }
-}
-
-node!(BinaryOperation);
-
-impl<'src> BinaryOperation<'src> {
-    pub fn operator(self) -> cst::Node<'src, K> {
+    pub fn function(self) -> cst::Node<'src, K> {
         self.syntax
             .children()
-            .find(|child| child.kind().is_binary_operator())
+            .find(|child| child.kind() == K::Identifier || child.kind().is_binary_operator())
             .unwrap()
     }
 

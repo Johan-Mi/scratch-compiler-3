@@ -245,9 +245,6 @@ fn lower_expression(
         ast::Expression::FunctionCall(it) => {
             lower_call(expression, &mut it.arguments(), basic_block, c)
         }
-        ast::Expression::BinaryOperation(it) => {
-            lower_call(expression, &mut it.arguments(), basic_block, c)
-        }
         ast::Expression::Index(it) => {
             let lists = lower_expression(it.lhs().unwrap(), basic_block, c).lists();
             let index = one(lower_expression(it.rhs().unwrap(), basic_block, c).values());
@@ -375,7 +372,6 @@ fn lower_lvalue(
     match expression {
         ast::Expression::Parenthesized(_)
         | ast::Expression::FunctionCall(_)
-        | ast::Expression::BinaryOperation(_)
         | ast::Expression::NamedArgument(_)
         | ast::Expression::DecimalNumber(_)
         | ast::Expression::BinaryNumber(_)

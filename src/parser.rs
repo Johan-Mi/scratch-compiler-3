@@ -104,7 +104,6 @@ pub enum K {
     Until,
     For,
     Parenthesized,
-    BinaryOperation,
     Index,
     Lvalue,
     ListConstructor,
@@ -452,7 +451,7 @@ impl Parser<'_> {
                     K::TypeAscription
                 } else {
                     self.parse_recursive_expression(right);
-                    K::BinaryOperation
+                    K::FunctionCall
                 }
             };
             self.builder.finish_node_at(checkpoint, node_kind);
