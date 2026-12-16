@@ -438,6 +438,7 @@ impl<'src> VariableDefinition<'src> {
 node_unmanaged!(VariableDefinition -> VariableDefinitionUnmanaged);
 
 node!(FunctionCall);
+node_unmanaged!(FunctionCall -> FunctionCallUnmanaged);
 
 impl<'src> FunctionCall<'src> {
     pub fn function(self) -> cst::Node<'src, K> {

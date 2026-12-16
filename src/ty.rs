@@ -69,7 +69,7 @@ impl<'src> Type<'src> {
 pub struct Ping<'src> {
     pub type_expressions: HashMap<ast::TypeExpressionUnmanaged, Type<'src>>,
     pub expression_types: HashMap<ast::ExpressionUnmanaged, Type<'src>>,
-    pub resolved_calls: HashMap<ast::ExpressionUnmanaged, ast::FunctionLike<'src>>,
+    pub resolved_calls: HashMap<ast::FunctionCallUnmanaged, ast::FunctionLike<'src>>,
 }
 
 pub fn check<'src>(
@@ -162,7 +162,7 @@ struct Checker<'a, 'src> {
     variable_types: HashMap<ast::VariableDefinitionUnmanaged, Type<'src>>,
     type_expressions: &'a HashMap<ast::TypeExpressionUnmanaged, Type<'src>>,
     expression_types: HashMap<ast::ExpressionUnmanaged, Type<'src>>,
-    resolved_calls: HashMap<ast::ExpressionUnmanaged, ast::FunctionLike<'src>>,
+    resolved_calls: HashMap<ast::FunctionCallUnmanaged, ast::FunctionLike<'src>>,
     ast: ast::Program<'src>,
     code_map: &'a CodeMap,
     diagnostics: &'a mut Diagnostics,
@@ -289,7 +289,7 @@ fn of_actually<'src>(
             let definition = c.resolved_variables.get(&it.unmanaged())?;
             c.variable_types.get(definition).copied()
         }
-        ast::Expression::FunctionCall(it) => of_call(it, expression.unmanaged(), c),
+        ast::Expression::FunctionCall(it) => of_call(it, c),
         ast::Expression::Index(it) => {
             let ty = if let Some(lhs) = it.lhs()
                 && let Some(ty) = of(lhs, None, c)
@@ -512,13 +512,13 @@ fn evaluate<'src>(
     Some(Type { shape, base })
 }
 
-fn of_call<'src>(
-    call: ast::FunctionCall<'src>,
-    unmanaged: ast::ExpressionUnmanaged,
-    c: &mut Checker<'_, 'src>,
-) -> Option<Type<'src>> {
+fn of_call<'src>(call: ast::FunctionCall<'src>, c: &mut Checker<'_, 'src>) -> Option<Type<'src>> {
     let function_like = resolve_call(call, c)?;
-    assert!(c.resolved_calls.insert(unmanaged, function_like).is_none());
+    assert!(
+        c.resolved_calls
+            .insert(call.unmanaged(), function_like)
+            .is_none()
+    );
     returned_by(function_like, c.type_expressions)
 }
 

@@ -242,7 +242,7 @@ fn lower_expression(
     match expression {
         ast::Expression::Parenthesized(it) => lower_expression(it.inner().unwrap(), basic_block, c),
         ast::Expression::Variable(it) => lower_variable(it, basic_block, c).into(),
-        ast::Expression::FunctionCall(it) => lower_call(it, expression.unmanaged(), basic_block, c),
+        ast::Expression::FunctionCall(it) => lower_call(it, basic_block, c),
         ast::Expression::Index(it) => {
             let lists = lower_expression(it.lhs().unwrap(), basic_block, c).lists();
             let index = one(lower_expression(it.rhs().unwrap(), basic_block, c).values());
@@ -422,7 +422,6 @@ fn lower_lvalue(
 
 fn lower_call(
     call: ast::FunctionCall,
-    unmanaged: ast::ExpressionUnmanaged,
     basic_block: Id<mir::BasicBlock>,
     c: &mut Context,
 ) -> Bundle {
@@ -431,7 +430,7 @@ fn lower_call(
         .map(|it| lower_expression(it, basic_block, c))
         .collect();
 
-    let function_like = c.typing.resolved_calls[&unmanaged];
+    let function_like = c.typing.resolved_calls[&call.unmanaged()];
     let Some(function) = ast::Function::cast(function_like.syntax()) else {
         assert!(ast::Struct::cast(function_like.syntax()).is_some());
         let arguments: Vec<_> = arguments.into_iter().flat_map(Bundle::values).collect();

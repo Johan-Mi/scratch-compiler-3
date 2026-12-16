@@ -54,7 +54,7 @@ fn eval_expression(
 ) -> Result<Vec<mir::Constant>, ()> {
     Ok(match expression {
         ast::Expression::Parenthesized(it) => eval_expression(e, it.inner().unwrap())?,
-        ast::Expression::FunctionCall(it) => eval_call(e, it, expression.unmanaged())?,
+        ast::Expression::FunctionCall(it) => eval_call(e, it)?,
         ast::Expression::TypeAscription(it) => eval_expression(e, it.inner().unwrap())?,
         ast::Expression::NamedArgument(it) => eval_expression(e, it.value().unwrap())?,
         ast::Expression::DecimalNumber(it) => {
@@ -147,12 +147,8 @@ pub fn eval_literal(
     }
 }
 
-fn eval_call(
-    e: &mut Evaluator,
-    call: ast::FunctionCall,
-    unmanaged: ast::ExpressionUnmanaged,
-) -> Result<Vec<mir::Constant>, ()> {
-    let function_like = e.typing.resolved_calls[&unmanaged];
+fn eval_call(e: &mut Evaluator, call: ast::FunctionCall) -> Result<Vec<mir::Constant>, ()> {
+    let function_like = e.typing.resolved_calls[&call.unmanaged()];
     if ast::Struct::cast(function_like.syntax()).is_none() {
         e.diagnostics.error(
             "non-constructor function cannot be called at compile time",
