@@ -361,7 +361,6 @@ fn of_actually<'src>(
             }
             ascribed_here
         }
-        ast::Expression::MethodCall(it) => of_call(expression, it.name(), &mut it.arguments(), c),
         ast::Expression::FieldAccess(it) => of_field_access(it, c),
     }
 }

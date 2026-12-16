@@ -109,7 +109,6 @@ pub enum K {
     Lvalue,
     ListConstructor,
     TypeAscription,
-    MethodCall,
     FieldAccess,
     Return,
     TypeExpression,
@@ -427,7 +426,7 @@ impl Parser<'_> {
                 if self.eat(K::Identifier) {
                     if self.immediately_at(K::Lparen) {
                         self.parse_arguments();
-                        K::MethodCall
+                        K::FunctionCall
                     } else {
                         K::FieldAccess
                     }

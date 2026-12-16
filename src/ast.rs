@@ -360,7 +360,6 @@ pub enum Expression<'src> {
     Lvalue(Lvalue<'src>),
     ListConstructor(ListConstructor<'src>),
     TypeAscription(TypeAscription<'src>),
-    MethodCall(MethodCall<'src>),
     FieldAccess(FieldAccess<'src>),
 }
 
@@ -385,7 +384,6 @@ impl<'src> Node<'src> for Expression<'src> {
             K::Lvalue => Node::cast(node).map(Self::Lvalue),
             K::ListConstructor => Node::cast(node).map(Self::ListConstructor),
             K::TypeAscription => Node::cast(node).map(Self::TypeAscription),
-            K::MethodCall => Node::cast(node).map(Self::MethodCall),
             K::FieldAccess => Node::cast(node).map(Self::FieldAccess),
             _ => None,
         }
@@ -409,7 +407,6 @@ impl<'src> Node<'src> for Expression<'src> {
             Self::Lvalue(inner) => inner.syntax,
             Self::ListConstructor(inner) => inner.syntax,
             Self::TypeAscription(inner) => inner.syntax,
-            Self::MethodCall(inner) => inner.syntax,
             Self::FieldAccess(inner) => inner.syntax,
         }
     }
@@ -540,18 +537,6 @@ impl<'src> TypeAscription<'src> {
 
     pub fn ty(self) -> Option<TypeExpression<'src>> {
         child(self.syntax)
-    }
-}
-
-node!(MethodCall);
-
-impl<'src> MethodCall<'src> {
-    pub fn name(self) -> cst::Node<'src, K> {
-        token(self.syntax, K::Identifier).unwrap()
-    }
-
-    pub fn arguments(self) -> impl Iterator<Item = Expression<'src>> {
-        children(self.syntax)
     }
 }
 

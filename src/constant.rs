@@ -56,7 +56,6 @@ fn eval_expression(
         ast::Expression::Parenthesized(it) => eval_expression(e, it.inner().unwrap())?,
         ast::Expression::FunctionCall(it) => eval_call(e, expression, &mut it.arguments())?,
         ast::Expression::BinaryOperation(it) => eval_call(e, expression, &mut it.arguments())?,
-        ast::Expression::MethodCall(it) => eval_call(e, expression, &mut it.arguments())?,
         ast::Expression::TypeAscription(it) => eval_expression(e, it.inner().unwrap())?,
         ast::Expression::NamedArgument(it) => eval_expression(e, it.value().unwrap())?,
         ast::Expression::DecimalNumber(it) => {
@@ -128,7 +127,6 @@ pub fn eval_literal(
         ast::Expression::Parenthesized(_)
         | ast::Expression::FunctionCall(_)
         | ast::Expression::BinaryOperation(_)
-        | ast::Expression::MethodCall(_)
         | ast::Expression::TypeAscription(_)
         | ast::Expression::NamedArgument(_)
         | ast::Expression::Variable(_)

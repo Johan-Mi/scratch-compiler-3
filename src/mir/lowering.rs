@@ -298,9 +298,6 @@ fn lower_expression(
         ast::Expression::TypeAscription(it) => {
             lower_expression(it.inner().unwrap(), basic_block, c)
         }
-        ast::Expression::MethodCall(it) => {
-            lower_call(expression, &mut it.arguments(), basic_block, c)
-        }
         ast::Expression::FieldAccess(it) => lower_field_access(it, basic_block, c).into(),
     }
 }
@@ -389,8 +386,7 @@ fn lower_lvalue(
         | ast::Expression::KwTrue(_)
         | ast::Expression::Lvalue(_)
         | ast::Expression::ListConstructor(_)
-        | ast::Expression::TypeAscription(_)
-        | ast::Expression::MethodCall(_) => unreachable!(),
+        | ast::Expression::TypeAscription(_) => unreachable!(),
 
         ast::Expression::Variable(it) => c.variables[&c.resolved_variables[&it.unmanaged()]]
             .iter()
