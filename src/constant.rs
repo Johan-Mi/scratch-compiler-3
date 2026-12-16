@@ -55,10 +55,7 @@ fn eval_expression(
     Ok(match expression {
         ast::Expression::Parenthesized(it) => eval_expression(e, it.inner().unwrap())?,
         ast::Expression::FunctionCall(it) => eval_call(e, expression, &mut it.arguments())?,
-        ast::Expression::BinaryOperation(it) => {
-            let mut arguments = [it.lhs().unwrap(), it.rhs().unwrap()].into_iter();
-            eval_call(e, expression, &mut arguments)?
-        }
+        ast::Expression::BinaryOperation(it) => eval_call(e, expression, &mut it.arguments())?,
         ast::Expression::MethodCall(it) => eval_call(e, expression, &mut it.arguments())?,
         ast::Expression::TypeAscription(it) => eval_expression(e, it.inner().unwrap())?,
         ast::Expression::NamedArgument(it) => eval_expression(e, it.value().unwrap())?,

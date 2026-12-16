@@ -465,20 +465,8 @@ impl<'src> BinaryOperation<'src> {
             .unwrap()
     }
 
-    pub fn lhs(self) -> Option<Expression<'src>> {
-        let operator = self.operator().unmanaged();
-        self.syntax
-            .children()
-            .take_while(|child| child.unmanaged() < operator)
-            .find_map(Node::cast)
-    }
-
-    pub fn rhs(self) -> Option<Expression<'src>> {
-        let operator = self.operator().unmanaged();
-        self.syntax
-            .children()
-            .skip_while(|child| child.unmanaged() <= operator)
-            .find_map(Node::cast)
+    pub fn arguments(self) -> impl Iterator<Item = Expression<'src>> {
+        children(self.syntax)
     }
 }
 

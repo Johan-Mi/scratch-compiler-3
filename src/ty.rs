@@ -290,12 +290,9 @@ fn of_actually<'src>(
             c.variable_types.get(definition).copied()
         }
         ast::Expression::FunctionCall(it) => of_call(expression, it.name(), &mut it.arguments(), c),
-        ast::Expression::BinaryOperation(it) => of_call(
-            expression,
-            it.operator(),
-            &mut [it.lhs()?, it.rhs()?].into_iter(),
-            c,
-        ),
+        ast::Expression::BinaryOperation(it) => {
+            of_call(expression, it.operator(), &mut it.arguments(), c)
+        }
         ast::Expression::Index(it) => {
             let ty = if let Some(lhs) = it.lhs()
                 && let Some(ty) = of(lhs, None, c)

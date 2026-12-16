@@ -246,8 +246,7 @@ fn lower_expression(
             lower_call(expression, &mut it.arguments(), basic_block, c)
         }
         ast::Expression::BinaryOperation(it) => {
-            let mut arguments = [it.lhs().unwrap(), it.rhs().unwrap()].into_iter();
-            lower_call(expression, &mut arguments, basic_block, c)
+            lower_call(expression, &mut it.arguments(), basic_block, c)
         }
         ast::Expression::Index(it) => {
             let lists = lower_expression(it.lhs().unwrap(), basic_block, c).lists();
