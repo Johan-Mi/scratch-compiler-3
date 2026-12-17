@@ -266,10 +266,9 @@ fn lower_value_expression(
         ast::Expression::NamedArgument(it) => {
             lower_value_expression(it.value().unwrap(), basic_block, c)
         }
-        ast::Expression::Literal(it) => constant::eval_literal(it, c.code_map)
-            .into_iter()
-            .map(mir::Value::Constant)
-            .collect(),
+        ast::Expression::Literal(it) => {
+            [mir::Value::Constant(constant::eval_literal(it, c.code_map))].into()
+        }
         ast::Expression::TypeAscription(it) => {
             lower_value_expression(it.inner().unwrap(), basic_block, c)
         }

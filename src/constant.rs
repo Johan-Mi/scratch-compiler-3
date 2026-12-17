@@ -57,7 +57,7 @@ fn eval_expression(
         ast::Expression::FunctionCall(it) => eval_call(e, it)?,
         ast::Expression::TypeAscription(it) => eval_expression(e, it.inner().unwrap())?,
         ast::Expression::NamedArgument(it) => eval_expression(e, it.value().unwrap())?,
-        ast::Expression::Literal(it) => eval_literal(it, e.code_map),
+        ast::Expression::Literal(it) => [eval_literal(it, e.code_map)].into(),
         ast::Expression::Variable(_) => {
             e.diagnostics.error(
                 "reading variables is not yet supported at compile time",
@@ -107,8 +107,8 @@ fn eval_expression(
     })
 }
 
-pub fn eval_literal(literal: ast::Literal, code_map: &codemap::CodeMap) -> Vec<mir::Constant> {
-    Vec::from([match literal {
+pub fn eval_literal(literal: ast::Literal, code_map: &codemap::CodeMap) -> mir::Constant {
+    match literal {
         ast::Literal::DecimalNumber(it) => {
             let span = it.syntax().span();
             let file = code_map.find_file(span.low());
@@ -121,7 +121,7 @@ pub fn eval_literal(literal: ast::Literal, code_map: &codemap::CodeMap) -> Vec<m
         ast::Literal::HexadecimalNumber(it) => float(16, it.syntax(), code_map),
         ast::Literal::KwFalse(_) => mir::Constant::Bool(false),
         ast::Literal::KwTrue(_) => mir::Constant::Bool(true),
-    }])
+    }
 }
 
 fn eval_call(e: &mut Evaluator, call: ast::FunctionCall) -> Result<Vec<mir::Constant>, ()> {
