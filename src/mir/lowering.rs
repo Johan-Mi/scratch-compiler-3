@@ -242,7 +242,7 @@ fn lower_expression(
     match expression {
         ast::Expression::Parenthesized(it) => lower_expression(it.inner().unwrap(), basic_block, c),
         ast::Expression::Variable(it) => lower_variable(it, basic_block, c).into(),
-        ast::Expression::FunctionCall(it) => lower_call(it, basic_block, c),
+        ast::Expression::FunctionCall(it) => lower_call(it, basic_block, c).into(),
         ast::Expression::Index(it) => {
             let lists = lower_expression(it.lhs().unwrap(), basic_block, c).lists();
             let index = one(lower_expression(it.rhs().unwrap(), basic_block, c).values());
@@ -418,7 +418,7 @@ fn lower_call(
     call: ast::FunctionCall,
     basic_block: Id<mir::BasicBlock>,
     c: &mut Context,
-) -> Bundle {
+) -> Vec<mir::Value> {
     let arguments: Vec<_> = call
         .arguments()
         .map(|it| lower_expression(it, basic_block, c))
@@ -428,7 +428,7 @@ fn lower_call(
     let Some(function) = ast::Function::cast(function_like.syntax()) else {
         assert!(ast::Struct::cast(function_like.syntax()).is_some());
         let arguments: Vec<_> = arguments.into_iter().flat_map(Bundle::values).collect();
-        return arguments.into();
+        return arguments;
     };
 
     assert!(
@@ -437,7 +437,7 @@ fn lower_call(
     );
 
     if function.body().is_none() {
-        return lower_intrinsic_call(function, arguments, basic_block, c).into();
+        return lower_intrinsic_call(function, arguments, basic_block, c);
     }
 
     let function = c.functions[&function.unmanaged()];
@@ -455,7 +455,6 @@ fn lower_call(
         callee: function,
         index,
     })
-    .into()
 }
 
 fn lower_intrinsic_call(
