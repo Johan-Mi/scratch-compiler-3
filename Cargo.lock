@@ -62,6 +62,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "jagged"
+version = "0.1.0"
+source = "git+https://github.com/Johan-Mi/jagged#63bc6d8572bba4c96261fbd8536efd6321633864"
+
+[[package]]
 name = "lexagon"
 version = "0.1.1"
 source = "git+https://github.com/Johan-Mi/lexagon#36d37db84156daecfa2505125bded574eed1dcdc"
@@ -110,6 +115,7 @@ dependencies = [
  "codemap",
  "codemap-diagnostic",
  "cst",
+ "jagged",
  "lexagon",
  "map",
  "sb3-builder",

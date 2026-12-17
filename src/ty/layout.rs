@@ -12,7 +12,7 @@ pub fn s(
     diagnostics: &mut Diagnostics,
 ) -> S {
     let mut layouts = S::new();
-    for component in scc(ast, type_expressions) {
+    for component in scc(ast, type_expressions).iter() {
         let [it] = *component else {
             let labels = component
                 .iter()
@@ -66,10 +66,10 @@ pub fn size(base: Base, layouts: &S) -> usize {
 fn scc<'src>(
     ast: ast::Program<'src>,
     type_expressions: &HashMap<ast::TypeExpressionUnmanaged, Type<'src>>,
-) -> Vec<Vec<ast::Struct<'src>>> {
+) -> jagged::Vec<ast::Struct<'src>> {
     struct Tarjan<'a, 'src> {
         type_expressions: &'a HashMap<ast::TypeExpressionUnmanaged, Type<'src>>,
-        result: Vec<Vec<ast::Struct<'src>>>,
+        result: jagged::Vec<ast::Struct<'src>>,
         stack: Vec<ast::Struct<'src>>,
         low: HashMap<ast::StructUnmanaged, usize>,
     }
@@ -100,14 +100,15 @@ fn scc<'src>(
                 let component = self.stack.split_off(stack_pos);
                 let done = component.iter().map(|it| (it.unmanaged(), usize::MAX));
                 self.low.extend(done);
-                self.result.push(component);
+                self.result.extend(component);
+                self.result.delimit();
             }
         }
     }
 
     let mut tarjan = Tarjan {
         type_expressions,
-        result: Vec::new(),
+        result: jagged::Vec::default(),
         stack: Vec::new(),
         low: HashMap::new(),
     };
