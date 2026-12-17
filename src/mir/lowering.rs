@@ -488,9 +488,17 @@ fn lower_call(
     basic_block: Id<mir::BasicBlock>,
     c: &mut Context,
 ) -> Vec<mir::Value> {
-    let values: Vec<Vec<mir::Value>> = todo!();
-    let lists: Vec<Vec<Id<mir::List>>> = todo!();
-    let refs: Vec<Vec<mir::Ref>> = todo!();
+    let mut values = Vec::<Vec<mir::Value>>::new();
+    let mut lists = Vec::<Vec<Id<mir::List>>>::new();
+    let mut refs = Vec::<Vec<mir::Ref>>::new();
+
+    for argument in call.arguments() {
+        match c.typing.expression_types[&argument.unmanaged()].shape {
+            ty::Shape::Flat => values.push(lower_value_expression(argument, basic_block, c)),
+            ty::Shape::List => lists.push(lower_list_expression(argument, basic_block, c)),
+            ty::Shape::Ref => refs.push(lower_ref_expression(argument, basic_block, c)),
+        }
+    }
 
     let function_like = c.typing.resolved_calls[&call.unmanaged()];
     let Some(function) = ast::Function::cast(function_like.syntax()) else {
