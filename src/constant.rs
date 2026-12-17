@@ -108,20 +108,20 @@ fn eval_expression(
 }
 
 pub fn eval_literal(literal: ast::Literal, code_map: &codemap::CodeMap) -> Vec<mir::Constant> {
-    match literal {
+    Vec::from([match literal {
         ast::Literal::DecimalNumber(it) => {
             let span = it.syntax().span();
             let file = code_map.find_file(span.low());
             let number = file.source_slice(span).parse().unwrap();
-            [mir::Constant::Num(number)].into()
+            mir::Constant::Num(number)
         }
-        ast::Literal::String(it) => [mir::Constant::String(it.syntax().span().low())].into(),
+        ast::Literal::String(it) => mir::Constant::String(it.syntax().span().low()),
         ast::Literal::BinaryNumber(it) => float(2, it.syntax(), code_map),
         ast::Literal::OctalNumber(it) => float(8, it.syntax(), code_map),
         ast::Literal::HexadecimalNumber(it) => float(16, it.syntax(), code_map),
-        ast::Literal::KwFalse(_) => [mir::Constant::Bool(false)].into(),
-        ast::Literal::KwTrue(_) => [mir::Constant::Bool(true)].into(),
-    }
+        ast::Literal::KwFalse(_) => mir::Constant::Bool(false),
+        ast::Literal::KwTrue(_) => mir::Constant::Bool(true),
+    }])
 }
 
 fn eval_call(e: &mut Evaluator, call: ast::FunctionCall) -> Result<Vec<mir::Constant>, ()> {
@@ -147,7 +147,7 @@ fn eval_call(e: &mut Evaluator, call: ast::FunctionCall) -> Result<Vec<mir::Cons
     res
 }
 
-fn float(radix: u32, node: cst::Node<K>, code_map: &codemap::CodeMap) -> Vec<mir::Constant> {
+fn float(radix: u32, node: cst::Node<K>, code_map: &codemap::CodeMap) -> mir::Constant {
     let span = node.span();
     let text = code_map.find_file(span.low()).source_slice(span);
     let sign = if text.starts_with('-') { -1.0 } else { 1.0 };
@@ -157,5 +157,5 @@ fn float(radix: u32, node: cst::Node<K>, code_map: &codemap::CodeMap) -> Vec<mir
         reason = "These are float literals. `u64` is only used as an implementation detail."
     )]
     let number = u64::from_str_radix(text, radix).unwrap() as f64 * sign;
-    [mir::Constant::Num(number)].into()
+    mir::Constant::Num(number)
 }
