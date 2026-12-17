@@ -44,7 +44,7 @@ impl PartialEq<Base<'_>> for Type<'_> {
 }
 
 impl<'src> Type<'src> {
-    fn display(self, c: &'src Checker) -> impl fmt::Display + 'src {
+    fn display(self, code_map: &'src CodeMap) -> impl fmt::Display + 'src {
         std::fmt::from_fn(move |f| {
             match self.shape {
                 Shape::Flat => {}
@@ -58,7 +58,7 @@ impl<'src> Type<'src> {
                 Base::Bool => "Bool",
                 Base::Struct(s) => {
                     let name = s.name().unwrap().span();
-                    c.code_map.find_file(name.low()).source_slice(name)
+                    code_map.find_file(name.low()).source_slice(name)
                 }
                 Base::Generic(name) => return write!(f, "%{name}"),
             })
@@ -127,7 +127,10 @@ pub fn check<'src>(
             && matches!(return_ty.shape, Shape::List | Shape::Ref)
         {
             c.diagnostics.error(
-                format!("type `{}` cannot be used at runtime", return_ty.display(&c)),
+                format!(
+                    "type `{}` cannot be used at runtime",
+                    return_ty.display(c.code_map)
+                ),
                 [primary(function.return_ty().unwrap().syntax().span(), "")],
             );
         }
@@ -180,7 +183,10 @@ fn check_statement<'src>(statement: ast::Statement<'src>, c: &mut Checker<'_, 's
                 assert!(c.variable_types.insert(variable.unmanaged(), ty).is_none());
                 if matches!(ty.shape, Shape::List | Shape::Ref) {
                     c.diagnostics.error(
-                        format!("type `{}` cannot be used at runtime", ty.display(c)),
+                        format!(
+                            "type `{}` cannot be used at runtime",
+                            ty.display(c.code_map)
+                        ),
                         [primary(value.syntax().span(), "")],
                     );
                 }
@@ -254,7 +260,7 @@ fn check_statement<'src>(statement: ast::Statement<'src>, c: &mut Checker<'_, 's
                 && ty != Base::Unit
             {
                 c.diagnostics.error(
-                    format!("value of type `{}` is ignored", ty.display(c)),
+                    format!("value of type `{}` is ignored", ty.display(c.code_map)),
                     [primary(it.syntax().span(), "")],
                 );
             }
@@ -290,7 +296,7 @@ fn of_actually<'src>(
                 && let Some(ty) = of(lhs, None, c)
                 && (ty.shape == Shape::List || {
                     c.diagnostics.error(
-                        format!("cannot index non-list type `{}`", ty.display(c)),
+                        format!("cannot index non-list type `{}`", ty.display(c.code_map)),
                         [primary(lhs.syntax().span(), "")],
                     );
                     false
@@ -347,7 +353,7 @@ fn of_actually<'src>(
                     "type mismatch in ascription",
                     [primary(
                         span,
-                        format!("this has type `{}`", actual.display(c)),
+                        format!("this has type `{}`", actual.display(c.code_map)),
                     )],
                 );
             }
@@ -415,7 +421,7 @@ fn of_field_access<'src>(
     } = aggregate_ty
     else {
         c.diagnostics.error(
-            format!("type `{}` has no fields", aggregate_ty.display(c)),
+            format!("type `{}` has no fields", aggregate_ty.display(c.code_map)),
             [primary(it.syntax().span(), "")],
         );
         return None;
@@ -429,7 +435,7 @@ fn of_field_access<'src>(
         c.diagnostics.error(
             format!(
                 "type `{}` has no field named `{name}`",
-                aggregate_ty.display(c)
+                aggregate_ty.display(c.code_map)
             ),
             [primary(it.syntax().span(), "")],
         );
@@ -642,8 +648,8 @@ fn expect<'src>(expression: ast::Expression<'src>, expected_ty: Type, c: &mut Ch
                 expression.syntax().span(),
                 format!(
                     "expected `{}`, got `{}`",
-                    expected_ty.display(c),
-                    ty.display(c)
+                    expected_ty.display(c.code_map),
+                    ty.display(c.code_map)
                 ),
             )],
         );
