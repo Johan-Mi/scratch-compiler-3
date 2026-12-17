@@ -57,18 +57,7 @@ fn eval_expression(
         ast::Expression::FunctionCall(it) => eval_call(e, it)?,
         ast::Expression::TypeAscription(it) => eval_expression(e, it.inner().unwrap())?,
         ast::Expression::NamedArgument(it) => eval_expression(e, it.value().unwrap())?,
-        ast::Expression::DecimalNumber(it) => {
-            let span = it.syntax().span();
-            let file = e.code_map.find_file(span.low());
-            let number = file.source_slice(span).parse().unwrap();
-            [mir::Constant::Num(number)].into()
-        }
-        ast::Expression::String(_)
-        | ast::Expression::BinaryNumber(_)
-        | ast::Expression::OctalNumber(_)
-        | ast::Expression::HexadecimalNumber(_)
-        | ast::Expression::KwFalse(_)
-        | ast::Expression::KwTrue(_) => eval_literal(expression, e.code_map),
+        ast::Expression::Literal(it) => eval_literal(it, e.code_map),
         ast::Expression::Variable(_) => {
             e.diagnostics.error(
                 "reading variables is not yet supported at compile time",
@@ -118,32 +107,20 @@ fn eval_expression(
     })
 }
 
-pub fn eval_literal(
-    expression: ast::Expression,
-    code_map: &codemap::CodeMap,
-) -> Vec<mir::Constant> {
-    match expression {
-        ast::Expression::Parenthesized(_)
-        | ast::Expression::FunctionCall(_)
-        | ast::Expression::TypeAscription(_)
-        | ast::Expression::NamedArgument(_)
-        | ast::Expression::Variable(_)
-        | ast::Expression::Index(_)
-        | ast::Expression::Lvalue(_)
-        | ast::Expression::ListConstructor(_)
-        | ast::Expression::FieldAccess(_) => unreachable!(),
-        ast::Expression::DecimalNumber(it) => {
+pub fn eval_literal(literal: ast::Literal, code_map: &codemap::CodeMap) -> Vec<mir::Constant> {
+    match literal {
+        ast::Literal::DecimalNumber(it) => {
             let span = it.syntax().span();
             let file = code_map.find_file(span.low());
             let number = file.source_slice(span).parse().unwrap();
             [mir::Constant::Num(number)].into()
         }
-        ast::Expression::String(it) => [mir::Constant::String(it.syntax().span().low())].into(),
-        ast::Expression::BinaryNumber(it) => float(2, it.syntax(), code_map),
-        ast::Expression::OctalNumber(it) => float(8, it.syntax(), code_map),
-        ast::Expression::HexadecimalNumber(it) => float(16, it.syntax(), code_map),
-        ast::Expression::KwFalse(_) => [mir::Constant::Bool(false)].into(),
-        ast::Expression::KwTrue(_) => [mir::Constant::Bool(true)].into(),
+        ast::Literal::String(it) => [mir::Constant::String(it.syntax().span().low())].into(),
+        ast::Literal::BinaryNumber(it) => float(2, it.syntax(), code_map),
+        ast::Literal::OctalNumber(it) => float(8, it.syntax(), code_map),
+        ast::Literal::HexadecimalNumber(it) => float(16, it.syntax(), code_map),
+        ast::Literal::KwFalse(_) => [mir::Constant::Bool(false)].into(),
+        ast::Literal::KwTrue(_) => [mir::Constant::Bool(true)].into(),
     }
 }
 

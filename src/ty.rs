@@ -311,12 +311,17 @@ fn of_actually<'src>(
             ty
         }
         ast::Expression::NamedArgument(it) => of(it.value()?, ascribed, c),
-        ast::Expression::DecimalNumber(_)
-        | ast::Expression::BinaryNumber(_)
-        | ast::Expression::OctalNumber(_)
-        | ast::Expression::HexadecimalNumber(_) => Some(Base::Num.into()),
-        ast::Expression::String(_) => Some(Base::String.into()),
-        ast::Expression::KwFalse(_) | ast::Expression::KwTrue(_) => Some(Base::Bool.into()),
+        ast::Expression::Literal(it) => Some(
+            match it {
+                ast::Literal::DecimalNumber(_)
+                | ast::Literal::BinaryNumber(_)
+                | ast::Literal::OctalNumber(_)
+                | ast::Literal::HexadecimalNumber(_) => Base::Num,
+                ast::Literal::String(_) => Base::String,
+                ast::Literal::KwFalse(_) | ast::Literal::KwTrue(_) => Base::Bool,
+            }
+            .into(),
+        ),
         ast::Expression::Lvalue(it) => {
             let inner = of(it.inner()?, None, c)?;
             match inner.shape {

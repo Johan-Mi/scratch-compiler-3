@@ -266,13 +266,7 @@ fn lower_value_expression(
         ast::Expression::NamedArgument(it) => {
             lower_value_expression(it.value().unwrap(), basic_block, c)
         }
-        ast::Expression::DecimalNumber(_)
-        | ast::Expression::BinaryNumber(_)
-        | ast::Expression::OctalNumber(_)
-        | ast::Expression::HexadecimalNumber(_)
-        | ast::Expression::String(_)
-        | ast::Expression::KwFalse(_)
-        | ast::Expression::KwTrue(_) => constant::eval_literal(expression, c.code_map)
+        ast::Expression::Literal(it) => constant::eval_literal(it, c.code_map)
             .into_iter()
             .map(mir::Value::Constant)
             .collect(),
@@ -292,13 +286,7 @@ fn lower_list_expression(
         ast::Expression::Variable(_)
         | ast::Expression::FunctionCall(_)
         | ast::Expression::Index(_)
-        | ast::Expression::DecimalNumber(_)
-        | ast::Expression::BinaryNumber(_)
-        | ast::Expression::OctalNumber(_)
-        | ast::Expression::HexadecimalNumber(_)
-        | ast::Expression::String(_)
-        | ast::Expression::KwFalse(_)
-        | ast::Expression::KwTrue(_)
+        | ast::Expression::Literal(_)
         | ast::Expression::Lvalue(_)
         | ast::Expression::FieldAccess(_) => unreachable!(),
 
@@ -343,13 +331,7 @@ fn lower_ref_expression(
         ast::Expression::Variable(_)
         | ast::Expression::FunctionCall(_)
         | ast::Expression::Index(_)
-        | ast::Expression::DecimalNumber(_)
-        | ast::Expression::BinaryNumber(_)
-        | ast::Expression::OctalNumber(_)
-        | ast::Expression::HexadecimalNumber(_)
-        | ast::Expression::String(_)
-        | ast::Expression::KwFalse(_)
-        | ast::Expression::KwTrue(_)
+        | ast::Expression::Literal(_)
         | ast::Expression::ListConstructor(_)
         | ast::Expression::FieldAccess(_) => unreachable!(),
 
@@ -436,13 +418,7 @@ fn lower_lvalue(
         ast::Expression::Parenthesized(_)
         | ast::Expression::FunctionCall(_)
         | ast::Expression::NamedArgument(_)
-        | ast::Expression::DecimalNumber(_)
-        | ast::Expression::BinaryNumber(_)
-        | ast::Expression::OctalNumber(_)
-        | ast::Expression::HexadecimalNumber(_)
-        | ast::Expression::String(_)
-        | ast::Expression::KwFalse(_)
-        | ast::Expression::KwTrue(_)
+        | ast::Expression::Literal(_)
         | ast::Expression::Lvalue(_)
         | ast::Expression::ListConstructor(_)
         | ast::Expression::TypeAscription(_) => unreachable!(),

@@ -349,13 +349,7 @@ pub enum Expression<'src> {
     FunctionCall(FunctionCall<'src>),
     Index(Index<'src>),
     NamedArgument(NamedArgument<'src>),
-    DecimalNumber(DecimalNumber<'src>),
-    BinaryNumber(BinaryNumber<'src>),
-    OctalNumber(OctalNumber<'src>),
-    HexadecimalNumber(HexadecimalNumber<'src>),
-    String(String<'src>),
-    KwFalse(KwFalse<'src>),
-    KwTrue(KwTrue<'src>),
+    Literal(Literal<'src>),
     Lvalue(Lvalue<'src>),
     ListConstructor(ListConstructor<'src>),
     TypeAscription(TypeAscription<'src>),
@@ -372,18 +366,11 @@ impl<'src> Node<'src> for Expression<'src> {
             K::FunctionCall => Node::cast(node).map(Self::FunctionCall),
             K::Index => Node::cast(node).map(Self::Index),
             K::NamedArgument => Node::cast(node).map(Self::NamedArgument),
-            K::DecimalNumber => Node::cast(node).map(Self::DecimalNumber),
-            K::BinaryNumber => Node::cast(node).map(Self::BinaryNumber),
-            K::OctalNumber => Node::cast(node).map(Self::OctalNumber),
-            K::HexadecimalNumber => Node::cast(node).map(Self::HexadecimalNumber),
-            K::String => Node::cast(node).map(Self::String),
-            K::KwFalse => Node::cast(node).map(Self::KwFalse),
-            K::KwTrue => Node::cast(node).map(Self::KwTrue),
             K::Lvalue => Node::cast(node).map(Self::Lvalue),
             K::ListConstructor => Node::cast(node).map(Self::ListConstructor),
             K::TypeAscription => Node::cast(node).map(Self::TypeAscription),
             K::FieldAccess => Node::cast(node).map(Self::FieldAccess),
-            _ => None,
+            _ => Node::cast(node).map(Self::Literal),
         }
     }
 
@@ -394,6 +381,42 @@ impl<'src> Node<'src> for Expression<'src> {
             Self::Index(inner) => inner.syntax,
             Self::Parenthesized(inner) => inner.syntax,
             Self::NamedArgument(inner) => inner.syntax,
+            Self::Literal(inner) => inner.syntax(),
+            Self::Lvalue(inner) => inner.syntax,
+            Self::ListConstructor(inner) => inner.syntax,
+            Self::TypeAscription(inner) => inner.syntax,
+            Self::FieldAccess(inner) => inner.syntax,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Literal<'src> {
+    DecimalNumber(DecimalNumber<'src>),
+    BinaryNumber(BinaryNumber<'src>),
+    OctalNumber(OctalNumber<'src>),
+    HexadecimalNumber(HexadecimalNumber<'src>),
+    String(String<'src>),
+    KwFalse(KwFalse<'src>),
+    KwTrue(KwTrue<'src>),
+}
+
+impl<'src> Node<'src> for Literal<'src> {
+    fn cast(node: cst::Node<'src, K>) -> Option<Self> {
+        match node.kind() {
+            K::DecimalNumber => Node::cast(node).map(Self::DecimalNumber),
+            K::BinaryNumber => Node::cast(node).map(Self::BinaryNumber),
+            K::OctalNumber => Node::cast(node).map(Self::OctalNumber),
+            K::HexadecimalNumber => Node::cast(node).map(Self::HexadecimalNumber),
+            K::String => Node::cast(node).map(Self::String),
+            K::KwFalse => Node::cast(node).map(Self::KwFalse),
+            K::KwTrue => Node::cast(node).map(Self::KwTrue),
+            _ => None,
+        }
+    }
+
+    fn syntax(self) -> cst::Node<'src, K> {
+        match self {
             Self::DecimalNumber(inner) => inner.syntax,
             Self::BinaryNumber(inner) => inner.syntax,
             Self::OctalNumber(inner) => inner.syntax,
@@ -401,10 +424,6 @@ impl<'src> Node<'src> for Expression<'src> {
             Self::String(inner) => inner.syntax,
             Self::KwFalse(inner) => inner.syntax,
             Self::KwTrue(inner) => inner.syntax,
-            Self::Lvalue(inner) => inner.syntax,
-            Self::ListConstructor(inner) => inner.syntax,
-            Self::TypeAscription(inner) => inner.syntax,
-            Self::FieldAccess(inner) => inner.syntax,
         }
     }
 }
