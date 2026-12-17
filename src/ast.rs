@@ -83,8 +83,8 @@ impl<'src> Struct<'src> {
         token(self.syntax, K::Identifier)
     }
 
-    pub fn parameters(self) -> Option<Parameters<'src>> {
-        child(self.syntax)
+    pub fn parameters(self) -> impl Iterator<Item = Parameter<'src>> {
+        child(self.syntax).into_iter().flat_map(Parameters::iter)
     }
 }
 
@@ -141,8 +141,8 @@ impl<'src> Function<'src> {
         token(self.syntax, K::String)
     }
 
-    pub fn parameters(self) -> Option<Parameters<'src>> {
-        child(self.syntax)
+    pub fn parameters(self) -> impl Iterator<Item = Parameter<'src>> {
+        child(self.syntax).into_iter().flat_map(Parameters::iter)
     }
 
     pub fn return_ty(self) -> Option<TypeExpression<'src>> {
@@ -157,7 +157,7 @@ impl<'src> Function<'src> {
 node!(Parameters);
 
 impl<'src> Parameters<'src> {
-    pub fn iter(self) -> impl Iterator<Item = Parameter<'src>> {
+    fn iter(self) -> impl Iterator<Item = Parameter<'src>> {
         children(self.syntax)
     }
 }
@@ -580,7 +580,7 @@ impl<'src> FunctionLike<'src> {
             .find(|it| it.kind() == K::Identifier || it.kind().is_binary_operator())
     }
 
-    pub fn parameters(self) -> Option<Parameters<'src>> {
-        child(self.syntax)
+    pub fn parameters(self) -> impl Iterator<Item = Parameter<'src>> {
+        child(self.syntax).into_iter().flat_map(Parameters::iter)
     }
 }

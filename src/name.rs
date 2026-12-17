@@ -34,9 +34,9 @@ fn resolve_document(
     let parameters = document
         .pre_order()
         .filter_map(ast::Function::cast)
-        .filter_map(|it| Some((it.body()?.syntax().span(), it.parameters()?)))
+        .filter_map(|it| Some((it.body()?.syntax().span(), it.parameters())))
         .flat_map(|(scope, parameters)| {
-            parameters.iter().filter_map(move |it| {
+            parameters.filter_map(move |it| {
                 let identifier = it.internal_name()?;
                 Some(Definition { identifier, scope })
             })

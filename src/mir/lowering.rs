@@ -314,8 +314,6 @@ fn lower_variable(
         let function = c.current_function.unwrap();
         let parameter = function
             .parameters()
-            .unwrap()
-            .iter()
             .position(|parameter| {
                 parameter
                     .internal_name()
@@ -350,8 +348,6 @@ fn lower_field_access(
     let file = c.code_map.find_file(ty.syntax().span().low());
     let field_index: usize = ty
         .parameters()
-        .unwrap()
-        .iter()
         .position(|field| {
             field
                 .internal_name()
@@ -406,8 +402,6 @@ fn lower_lvalue(
             let file = c.code_map.find_file(ty.syntax().span().low());
             let field_index: usize = ty
                 .parameters()
-                .unwrap()
-                .iter()
                 .position(|field| {
                     field
                         .internal_name()

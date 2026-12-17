@@ -110,16 +110,11 @@ pub fn check<'src>(
         });
 
     for function in ast.syntax().pre_order().filter_map(ast::Function::cast) {
-        c.variable_types.extend(
-            function
-                .parameters()
-                .into_iter()
-                .flat_map(ast::Parameters::iter)
-                .filter_map(|parameter| {
-                    let ty = *c.type_expressions.get(&parameter.ty()?.unmanaged())?;
-                    Some((parameter.internal_name()?.unmanaged(), ty))
-                }),
-        );
+        c.variable_types
+            .extend(function.parameters().filter_map(|parameter| {
+                let ty = *c.type_expressions.get(&parameter.ty()?.unmanaged())?;
+                Some((parameter.internal_name()?.unmanaged(), ty))
+            }));
 
         if let Some(kw_inline) = function.kw_inline() {
             let labels = [primary(kw_inline.span(), "")];
@@ -426,12 +421,10 @@ fn of_field_access<'src>(
         return None;
     };
     let file = c.code_map.find_file(r#struct.syntax().span().low());
-    let Some(field) = r#struct.parameters().and_then(|parameters| {
-        parameters.iter().find(|parameter| {
-            parameter.internal_name().is_some_and(|parameter_name| {
-                file.source_slice(parameter_name.syntax().span()) == name
-            })
-        })
+    let Some(field) = r#struct.parameters().find(|parameter| {
+        parameter
+            .internal_name()
+            .is_some_and(|parameter_name| file.source_slice(parameter_name.syntax().span()) == name)
     }) else {
         c.diagnostics.error(
             format!(
@@ -451,8 +444,6 @@ pub fn parameters_of<'src>(
 ) -> impl Iterator<Item = Type<'src>> {
     function
         .parameters()
-        .into_iter()
-        .flat_map(ast::Parameters::iter)
         .map(|it| type_expressions[&it.ty().unwrap().unmanaged()])
 }
 
@@ -617,14 +608,10 @@ fn can_call(
     let file = code_map.find_file(it.syntax().span().low());
     let mut constraints = Constraints::new();
     it.parameters()
-        .into_iter()
-        .flat_map(ast::Parameters::iter)
         .map(|it| Some(file.source_slice(it.external_name()?.span())))
         .eq(labels.iter().copied())
         && it
             .parameters()
-            .into_iter()
-            .flat_map(ast::Parameters::iter)
             .map(|it| Some(*type_expressions.get(&it.ty()?.unmanaged())?))
             .zip(argument_types.iter().copied())
             .filter_map(|(a, b)| a.zip(b))
