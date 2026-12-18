@@ -109,6 +109,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "scc"
+version = "0.1.0"
+source = "git+https://github.com/Johan-Mi/scc#5174c702e500acc8707b27cd9a78c029a6f94202"
+dependencies = [
+ "jagged",
+]
+
+[[package]]
 name = "scratch-compiler-3"
 version = "0.1.0"
 dependencies = [
@@ -119,6 +127,7 @@ dependencies = [
  "lexagon",
  "map",
  "sb3-builder",
+ "scc",
  "unicode-ident",
 ]
 

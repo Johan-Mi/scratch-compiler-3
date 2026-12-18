@@ -1,7 +1,7 @@
 use super::{Base, Shape, Type};
 use crate::ast;
 use crate::diagnostics::{Diagnostics, primary};
-use std::collections::{HashMap, hash_map::Entry};
+use std::collections::HashMap;
 use std::range::Range;
 
 pub type S = HashMap<ast::StructUnmanaged, Vec<Range<usize>>>;
@@ -67,54 +67,19 @@ fn scc<'src>(
     ast: ast::Program<'src>,
     type_expressions: &HashMap<ast::TypeExpressionUnmanaged, Type<'src>>,
 ) -> jagged::Vec<ast::Struct<'src>> {
-    struct Tarjan<'a, 'src> {
-        type_expressions: &'a HashMap<ast::TypeExpressionUnmanaged, Type<'src>>,
-        result: jagged::Vec<ast::Struct<'src>>,
-        stack: Vec<ast::Struct<'src>>,
-        low: HashMap<ast::StructUnmanaged, usize>,
-    }
+    let mut tarjan = scc::Tarjan::default();
 
-    impl<'src> Tarjan<'_, 'src> {
-        fn visit(&mut self, node: ast::Struct<'src>) {
-            let num = self.low.len();
-            match self.low.entry(node.unmanaged()) {
-                Entry::Occupied(_) => return,
-                Entry::Vacant(it) => _ = it.insert(num),
+    let successors = |node: ast::Struct<'src>| {
+        node.parameters().filter_map(|it| {
+            match type_expressions[&it.ty().unwrap().unmanaged()].base {
+                Base::Struct(it) => Some(it),
+                _ => None,
             }
-            let stack_pos = self.stack.len();
-            self.stack.push(node);
-
-            for successor in node.parameters().filter_map(|it| {
-                match self.type_expressions[&it.ty().unwrap().unmanaged()].base {
-                    Base::Struct(it) => Some(it),
-                    _ => None,
-                }
-            }) {
-                self.visit(successor);
-                let other = self.low[&successor.unmanaged()];
-                let l = self.low.get_mut(&node.unmanaged()).unwrap();
-                *l = (*l).min(other);
-            }
-
-            if num == self.low[&node.unmanaged()] {
-                let done = self.stack[stack_pos..]
-                    .iter()
-                    .map(|it| (it.unmanaged(), usize::MAX));
-                self.low.extend(done);
-                self.result.extend(self.stack.drain(stack_pos..));
-                self.result.delimit();
-            }
-        }
-    }
-
-    let mut tarjan = Tarjan {
-        type_expressions,
-        result: jagged::Vec::default(),
-        stack: Vec::new(),
-        low: HashMap::new(),
+        })
     };
-    ast.documents()
-        .flat_map(ast::Document::structs)
-        .for_each(|it| tarjan.visit(it));
-    tarjan.result
+
+    for it in ast.documents().flat_map(ast::Document::structs) {
+        tarjan.visit(it, &successors, &ast::Struct::unmanaged);
+    }
+    tarjan.finish()
 }

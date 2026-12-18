@@ -21,4 +21,5 @@ jagged = { git = "https://github.com/Johan-Mi/jagged", version = "0.1.0" }
 lexagon = { git = "https://github.com/Johan-Mi/lexagon", version = "0.1.1" }
 map = { git = "https://github.com/Johan-Mi/map", version = "0.2.1" }
 sb3-builder = { git = "https://github.com/Johan-Mi/sb3-builder", version = "0.11.4" }
+scc = { git = "https://github.com/Johan-Mi/scc", version = "0.1.0" }
 unicode-ident = "1.0.24"
