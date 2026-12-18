@@ -97,10 +97,11 @@ fn scc<'src>(
             }
 
             if num == self.low[&node.unmanaged()] {
-                let component = self.stack.split_off(stack_pos);
-                let done = component.iter().map(|it| (it.unmanaged(), usize::MAX));
+                let done = self.stack[stack_pos..]
+                    .iter()
+                    .map(|it| (it.unmanaged(), usize::MAX));
                 self.low.extend(done);
-                self.result.extend(component);
+                self.result.extend(self.stack.drain(stack_pos..));
                 self.result.delimit();
             }
         }
