@@ -62,11 +62,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jagged"
-version = "0.1.0"
-source = "git+https://github.com/Johan-Mi/jagged#63bc6d8572bba4c96261fbd8536efd6321633864"
-
-[[package]]
 name = "lexagon"
 version = "0.1.1"
 source = "git+https://github.com/Johan-Mi/lexagon#36d37db84156daecfa2505125bded574eed1dcdc"
@@ -110,11 +105,8 @@ dependencies = [
 
 [[package]]
 name = "scc"
-version = "0.1.0"
-source = "git+https://github.com/Johan-Mi/scc#5174c702e500acc8707b27cd9a78c029a6f94202"
-dependencies = [
- "jagged",
-]
+version = "0.2.0"
+source = "git+https://github.com/Johan-Mi/scc#57e2584bca91b3de7f71c0ed38a93f0ec7adc42f"
 
 [[package]]
 name = "scratch-compiler-3"
@@ -123,7 +115,6 @@ dependencies = [
  "codemap",
  "codemap-diagnostic",
  "cst",
- "jagged",
  "lexagon",
  "map",
  "sb3-builder",

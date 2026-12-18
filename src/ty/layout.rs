@@ -6,13 +6,25 @@ use std::range::Range;
 
 pub type S = HashMap<ast::StructUnmanaged, Vec<Range<usize>>>;
 
-pub fn s(
-    ast: ast::Program,
-    type_expressions: &HashMap<ast::TypeExpressionUnmanaged, Type>,
+pub fn s<'src>(
+    ast: ast::Program<'src>,
+    type_expressions: &'src HashMap<ast::TypeExpressionUnmanaged, Type>,
     diagnostics: &mut Diagnostics,
 ) -> S {
     let mut layouts = S::new();
-    for component in scc(ast, type_expressions).iter() {
+
+    let mut tarjan = scc::Tarjan::default();
+
+    let successors = |node: ast::Struct<'src>| {
+        node.parameters().filter_map(|it| {
+            match type_expressions[&it.ty().unwrap().unmanaged()].base {
+                Base::Struct(it) => Some(it),
+                _ => None,
+            }
+        })
+    };
+
+    let mut output = |component: &[ast::Struct]| {
         let [it] = *component else {
             let labels = component
                 .iter()
@@ -21,7 +33,7 @@ pub fn s(
                 "mutually recursive structs would be infinitely large",
                 labels.collect::<Vec<_>>(),
             );
-            continue;
+            return;
         };
 
         if it
@@ -33,7 +45,7 @@ pub fn s(
                 "recursive struct would be infinitely large",
                 [primary(it.name().unwrap().span(), "")],
             );
-            continue;
+            return;
         }
 
         let layout = it
@@ -45,7 +57,12 @@ pub fn s(
             .map(From::from)
             .collect();
         assert!(layouts.insert(it.unmanaged(), layout).is_none());
+    };
+
+    for it in ast.documents().flat_map(ast::Document::structs) {
+        tarjan.visit(it, &successors, &ast::Struct::unmanaged, &mut output);
     }
+
     layouts
 }
 
@@ -61,25 +78,4 @@ pub fn size(base: Base, layouts: &S) -> usize {
             .map_or(0, |it| it.end),
         Base::Generic(_) => unreachable!(),
     }
-}
-
-fn scc<'src>(
-    ast: ast::Program<'src>,
-    type_expressions: &HashMap<ast::TypeExpressionUnmanaged, Type<'src>>,
-) -> jagged::Vec<ast::Struct<'src>> {
-    let mut tarjan = scc::Tarjan::default();
-
-    let successors = |node: ast::Struct<'src>| {
-        node.parameters().filter_map(|it| {
-            match type_expressions[&it.ty().unwrap().unmanaged()].base {
-                Base::Struct(it) => Some(it),
-                _ => None,
-            }
-        })
-    };
-
-    for it in ast.documents().flat_map(ast::Document::structs) {
-        tarjan.visit(it, &successors, &ast::Struct::unmanaged);
-    }
-    tarjan.finish()
 }
