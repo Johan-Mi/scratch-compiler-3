@@ -432,30 +432,36 @@ fn lower_lvalue(
             let refs = lists.iter().map(|&list| mir::Ref::List { list, index });
             refs.collect()
         }
-        ast::Expression::FieldAccess(access) => {
-            let mut refs = lower_lvalue(access.aggregate(), basic_block, c);
-            let ty = c.typing.expression_types[&access.aggregate().unmanaged()];
-            assert_eq!(ty::Shape::Flat, ty.shape);
-            let ty::Base::Struct(ty) = ty.base else {
-                unreachable!();
-            };
-            let name = {
-                let span = access.field().unwrap().span();
-                c.code_map.find_file(span.low()).source_slice(span)
-            };
-            let file = c.code_map.find_file(ty.syntax().span().low());
-            let field_index: usize = ty
-                .parameters()
-                .position(|field| {
-                    field
-                        .internal_name()
-                        .is_some_and(|it| file.source_slice(it.syntax().span()) == name)
-                })
-                .unwrap();
-            let range = c.layouts[&ty.unmanaged()][field_index];
-            refs.drain(range).collect()
-        }
+        ast::Expression::FieldAccess(access) => lower_lvalue_field_access(access, basic_block, c),
     }
+}
+
+fn lower_lvalue_field_access(
+    access: ast::FieldAccess,
+    basic_block: Id<mir::BasicBlock>,
+    c: &mut Context,
+) -> Vec<mir::Ref> {
+    let mut refs = lower_lvalue(access.aggregate(), basic_block, c);
+    let ty = c.typing.expression_types[&access.aggregate().unmanaged()];
+    assert_eq!(ty::Shape::Flat, ty.shape);
+    let ty::Base::Struct(ty) = ty.base else {
+        unreachable!();
+    };
+    let name = {
+        let span = access.field().unwrap().span();
+        c.code_map.find_file(span.low()).source_slice(span)
+    };
+    let file = c.code_map.find_file(ty.syntax().span().low());
+    let field_index: usize = ty
+        .parameters()
+        .position(|field| {
+            field
+                .internal_name()
+                .is_some_and(|it| file.source_slice(it.syntax().span()) == name)
+        })
+        .unwrap();
+    let range = c.layouts[&ty.unmanaged()][field_index];
+    refs.drain(range).collect()
 }
 
 fn lower_call(
