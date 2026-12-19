@@ -252,9 +252,7 @@ fn lower_value_expression(
         ast::Expression::Variable(it) => lower_variable(it, basic_block, c),
         ast::Expression::FunctionCall(it) => lower_call(it, basic_block, c),
         ast::Expression::Index(it) => {
-            let lists = lower_list_expression(it.lhs().unwrap(), basic_block, c);
-            let index = one(lower_value_expression(it.rhs().unwrap(), basic_block, c));
-            let sources = lists.iter().map(|&list| mir::Ref::List { list, index });
+            let sources = lower_index(it, basic_block, c);
             load(sources, basic_block, c)
         }
         ast::Expression::NamedArgument(it) => {
@@ -420,14 +418,21 @@ fn lower_lvalue(
             .iter()
             .map(|&it| mir::Ref::Variable(it))
             .collect(),
-        ast::Expression::Index(it) => {
-            let lists = lower_list_expression(it.lhs().unwrap(), basic_block, c);
-            let index = one(lower_value_expression(it.rhs().unwrap(), basic_block, c));
-            let refs = lists.iter().map(|&list| mir::Ref::List { list, index });
-            refs.collect()
-        }
+        ast::Expression::Index(it) => lower_index(it, basic_block, c).collect(),
         ast::Expression::FieldAccess(access) => lower_lvalue_field_access(access, basic_block, c),
     }
+}
+
+fn lower_index<'src>(
+    it: ast::Index<'src>,
+    basic_block: Id<mir::BasicBlock>,
+    c: &mut Context,
+) -> impl Iterator<Item = mir::Ref> + 'src {
+    let lists = lower_list_expression(it.lhs().unwrap(), basic_block, c);
+    let index = one(lower_value_expression(it.rhs().unwrap(), basic_block, c));
+    lists
+        .into_iter()
+        .map(move |list| mir::Ref::List { list, index })
 }
 
 fn lower_lvalue_field_access(
