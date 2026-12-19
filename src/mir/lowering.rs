@@ -288,29 +288,36 @@ fn lower_list_expression(
             lower_list_expression(it.value().unwrap(), basic_block, c)
         }
         ast::Expression::ListConstructor(it) => {
-            let base = c.typing.expression_types[&expression.unmanaged()].base;
-            let size = ty::layout::size(base, c.layouts);
-
-            let lists = Vec::from_fn(size, |_| c.program.lists.insert(mir::List::default()));
-            c.program.basic_blocks[basic_block].0.extend(
-                lists
-                    .iter()
-                    .map(|&list| c.program.ops.insert(mir::Op::DeleteAll(list))),
-            );
-            for item in it.iter() {
-                let values = lower_value_expression(item, basic_block, c);
-                c.program.basic_blocks[basic_block].0.extend(
-                    std::iter::zip(&lists, values)
-                        .map(|(&list, value)| c.program.ops.insert(mir::Op::Push { list, value })),
-                );
-            }
-
-            lists
+            lower_list_constructor(it, expression.unmanaged(), basic_block, c)
         }
         ast::Expression::TypeAscription(it) => {
             lower_list_expression(it.inner().unwrap(), basic_block, c)
         }
     }
+}
+
+fn lower_list_constructor(
+    it: ast::ListConstructor,
+    unmanaged: ast::ExpressionUnmanaged,
+    basic_block: Id<mir::BasicBlock>,
+    c: &mut Context,
+) -> Vec<Id<mir::List>> {
+    let base = c.typing.expression_types[&unmanaged].base;
+    let size = ty::layout::size(base, c.layouts);
+    let lists = Vec::from_fn(size, |_| c.program.lists.insert(mir::List::default()));
+    c.program.basic_blocks[basic_block].0.extend(
+        lists
+            .iter()
+            .map(|&list| c.program.ops.insert(mir::Op::DeleteAll(list))),
+    );
+    for item in it.iter() {
+        let values = lower_value_expression(item, basic_block, c);
+        c.program.basic_blocks[basic_block].0.extend(
+            std::iter::zip(&lists, values)
+                .map(|(&list, value)| c.program.ops.insert(mir::Op::Push { list, value })),
+        );
+    }
+    lists
 }
 
 fn lower_ref_expression(
