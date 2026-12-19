@@ -75,7 +75,7 @@ pub fn compile(
             })
             .collect();
 
-        let (custom_blocks, points) = mir
+        let (procedures, points) = mir
             .functions
             .iter()
             .filter_map(|(&basic_block, &it)| {
@@ -91,8 +91,8 @@ pub fn compile(
                     name: format!("{name}.{index}"),
                     kind: sb3::ParameterKind::StringOrNumber,
                 });
-                let (custom_block, point) = target.add_custom_block(name.to_owned(), parameters);
-                Some(((basic_block, custom_block), (basic_block, point)))
+                let (procedure, point) = target.add_procedure(name, parameters);
+                Some(((basic_block, procedure), (basic_block, point)))
             })
             .collect();
 
@@ -102,7 +102,7 @@ pub fn compile(
             variables,
             lists,
             returns: &returns,
-            custom_blocks: &custom_blocks,
+            procedures: &procedures,
             points,
             code_map,
             mir,
@@ -122,7 +122,7 @@ struct Compiler<'src, 'project> {
     variables: HashMap<Id<mir::Variable>, sb3::VariableRef<'src>>,
     lists: HashMap<Id<mir::List>, sb3::ListRef<'src>>,
     returns: &'project HashMap<Id<mir::BasicBlock>, Vec<sb3::VariableRef<'src>>>,
-    custom_blocks: &'project HashMap<Id<mir::BasicBlock>, sb3::CustomBlockRef>,
+    procedures: &'project HashMap<Id<mir::BasicBlock>, sb3::ProcedureRef<'src>>,
     points: HashMap<Id<mir::BasicBlock>, sb3::InsertionPoint<'src>>,
     code_map: &'src codemap::CodeMap,
     mir: &'src mir::Program<'src>,
@@ -204,7 +204,7 @@ impl<'src> Compiler<'src, '_> {
                     .map(|&it| self.value(it, function))
                     .collect();
                 self.target
-                    .use_custom_block(self.custom_blocks[callee], arguments);
+                    .use_procedure(self.procedures[callee], arguments);
                 None
             }
             mir::Op::Delete { list, index } => {
@@ -313,7 +313,7 @@ impl<'src> Compiler<'src, '_> {
         match value {
             mir::Value::FunctionParameter { index } => self
                 .target
-                .custom_block_parameter(self.custom_blocks[&function], index),
+                .procedure_parameter(self.procedures[&function], index),
             mir::Value::Op(op) => self.ops.remove(&op).unwrap(),
             mir::Value::Returned { callee, index } => self.returns[&callee][index].into(),
             mir::Value::Constant(mir::Constant::Num(n)) => n.into(),
