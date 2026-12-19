@@ -48,12 +48,12 @@ pub fn s<'src>(
             return;
         }
 
+        let mut start = 0;
         let layout = it
             .parameters()
             .map(|field| type_expressions[&field.ty().unwrap().unmanaged()])
             .inspect(|ty| assert_eq!(Shape::Flat, ty.shape))
-            .map(|ty| size(ty.base, &layouts))
-            .scan(0, |start, size| Some(*start..(*start += size, *start).1))
+            .map(|ty| start..(start += size(ty.base, &layouts), start).1)
             .map(From::from)
             .collect();
         assert!(layouts.insert(it.unmanaged(), layout).is_none());
