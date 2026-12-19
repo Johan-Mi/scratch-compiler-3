@@ -476,14 +476,20 @@ fn lower_call(
     c: &mut Context,
 ) -> Vec<mir::Value> {
     let mut values = Vec::<Vec<mir::Value>>::new();
-    let mut lists = Vec::<Vec<Id<mir::List>>>::new();
-    let mut refs = Vec::<Vec<mir::Ref>>::new();
+    let mut lists = None;
+    let mut refs = None;
 
     for argument in call.arguments() {
         match c.typing.expression_types[&argument.unmanaged()].shape {
             ty::Shape::Flat => values.push(lower_value_expression(argument, basic_block, c)),
-            ty::Shape::List => lists.push(lower_list_expression(argument, basic_block, c)),
-            ty::Shape::Ref => refs.push(lower_ref_expression(argument, basic_block, c)),
+            ty::Shape::List => {
+                assert!(lists.is_none());
+                lists = Some(lower_list_expression(argument, basic_block, c));
+            }
+            ty::Shape::Ref => {
+                assert!(refs.is_none());
+                refs = Some(lower_ref_expression(argument, basic_block, c));
+            }
         }
     }
 
@@ -499,7 +505,9 @@ fn lower_call(
     );
 
     if function.body().is_none() {
-        return lower_intrinsic_call(function, values, lists, refs, basic_block, c);
+        let lists = lists.as_deref().unwrap_or_default();
+        let refs = refs.as_deref().unwrap_or_default();
+        return lower_intrinsic_call(function, &values, lists, refs, basic_block, c);
     }
 
     let function = c.functions[&function.unmanaged()];
@@ -520,90 +528,98 @@ fn lower_call(
 
 fn lower_intrinsic_call(
     function: ast::Function,
-    values: Vec<Vec<mir::Value>>,
-    lists: Vec<Vec<Id<mir::List>>>,
-    refs: Vec<Vec<mir::Ref>>,
+    values: &[Vec<mir::Value>],
+    lists: &[Id<mir::List>],
+    refs: &[mir::Ref],
     basic_block: Id<mir::BasicBlock>,
     c: &mut Context,
 ) -> Vec<mir::Value> {
     let name = function.name().unwrap().span();
     match c.code_map.find_file(name.low()).source_slice(name) {
-        "get" => load(one(refs).into_iter(), basic_block, c),
+        "get" => load(refs.iter().copied(), basic_block, c),
         "=" => {
-            let ops = std::iter::zip(one(refs), one(values))
-                .map(|(target, value)| c.program.ops.insert(mir::Op::Store { target, value }));
+            let [values] = values else { unreachable!() };
+            let ops = std::iter::zip(refs, values)
+                .map(|(&target, &value)| c.program.ops.insert(mir::Op::Store { target, value }));
             c.program.basic_blocks[basic_block].0.extend(ops);
             Vec::new()
         }
         "push" => {
-            let ops = std::iter::zip(one(lists), one(values))
-                .map(|(list, value)| c.program.ops.insert(mir::Op::Push { list, value }));
+            let [values] = values else { unreachable!() };
+            let ops = std::iter::zip(lists, values)
+                .map(|(&list, &value)| c.program.ops.insert(mir::Op::Push { list, value }));
             c.program.basic_blocks[basic_block].0.extend(ops);
             Vec::new()
         }
         "delete" => {
-            let index = one(one(values));
-            let lists = one(lists).into_iter();
-            let ops = lists.map(|list| c.program.ops.insert(mir::Op::Delete { list, index }));
+            let [values] = values else { unreachable!() };
+            let [index] = **values else { unreachable!() };
+            let lists = lists.iter();
+            let ops = lists.map(|&list| c.program.ops.insert(mir::Op::Delete { list, index }));
             c.program.basic_blocks[basic_block].0.extend(ops);
             Vec::new()
         }
         "pop" => {
-            let lists = one(lists).into_iter();
-            let ops = lists.map(|list| c.program.ops.insert(mir::Op::DeleteLast(list)));
+            let lists = lists.iter();
+            let ops = lists.map(|&list| c.program.ops.insert(mir::Op::DeleteLast(list)));
             c.program.basic_blocks[basic_block].0.extend(ops);
             Vec::new()
         }
         "delete-all" => {
-            let lists = one(lists).into_iter();
-            let ops = lists.map(|list| c.program.ops.insert(mir::Op::DeleteAll(list)));
+            let lists = lists.iter();
+            let ops = lists.map(|&list| c.program.ops.insert(mir::Op::DeleteAll(list)));
             c.program.basic_blocks[basic_block].0.extend(ops);
             Vec::new()
         }
         "insert" => {
-            let [values, index] = values.try_into().ok().unwrap();
-            let index = one(index);
-            let ops = std::iter::zip(one(lists), values)
-                .map(|(list, value)| c.program.ops.insert(mir::Op::Insert { list, value, index }));
+            let [values, index] = values else {
+                unreachable!();
+            };
+            let [index] = **index else { unreachable!() };
+            let ops = std::iter::zip(lists.iter().copied(), values)
+                .map(|(list, &value)| c.program.ops.insert(mir::Op::Insert { list, value, index }));
             c.program.basic_blocks[basic_block].0.extend(ops);
             Vec::new()
         }
         "replace-last" => {
-            let lists = one(lists).into_iter();
-            let ops = std::iter::zip(lists.map(|list| mir::Ref::Last { list }), one(values))
-                .map(|(target, value)| c.program.ops.insert(mir::Op::Store { target, value }));
+            let lists = lists.iter();
+            let [values] = values else { unreachable!() };
+            let ops = std::iter::zip(lists.map(|&list| mir::Ref::Last { list }), values)
+                .map(|(target, &value)| c.program.ops.insert(mir::Op::Store { target, value }));
             c.program.basic_blocks[basic_block].0.extend(ops);
             Vec::new()
         }
         "last" => {
-            let lists = one(lists).into_iter();
-            load(lists.map(|list| mir::Ref::Last { list }), basic_block, c)
+            let lists = lists.iter();
+            load(lists.map(|&list| mir::Ref::Last { list }), basic_block, c)
         }
         "index" => {
-            let list = one(one(lists));
-            let value = one(one(values));
+            let &[list] = lists else { unreachable!() };
+            let [values] = values else { unreachable!() };
+            let [value] = **values else { unreachable!() };
             let op = c.program.ops.insert(mir::Op::Index { list, value });
             [mir::Value::Op(op)].into()
         }
-        "length" if let [lists] = &*lists => {
-            let [list, ..] = **lists else {
+        "length" if values.is_empty() => {
+            let &[list] = lists else {
                 todo!("lower length([]ZST)");
             };
             let op = c.program.ops.insert(mir::Op::Length(list));
             [mir::Value::Op(op)].into()
         }
-        "contains" if lists.len() == 1 => {
-            let list = one(one(lists));
-            let value = one(one(values));
+        "contains" if let &[list] = lists => {
+            let [values] = values else { unreachable!() };
+            let [value] = **values else { unreachable!() };
             let op = c.program.ops.insert(mir::Op::Contains { list, value });
             [mir::Value::Op(op)].into()
         }
         "not" => {
-            let value = one(one(values));
+            let [values] = values else { unreachable!() };
+            let [value] = **values else { unreachable!() };
             [mir::Value::Op(c.program.ops.insert(mir::Op::Not(value)))].into()
         }
         _ => {
-            let arguments = values.into_iter().flatten().collect();
+            let arguments = values.iter().flatten().copied().collect();
             let op = c.program.ops.insert(mir::Op::Intrinsic { name, arguments });
             c.program.basic_blocks[basic_block].0.push(op);
             let return_ty = ty::returned_by(function.into(), &c.typing.type_expressions).unwrap();
