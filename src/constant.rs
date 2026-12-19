@@ -2,7 +2,7 @@ use crate::ast::{self, Node};
 use crate::{Diagnostics, diagnostics::primary, mir, parser::K, ty};
 
 pub struct S {
-    pub global_variables: Vec<(ast::VariableDefinitionUnmanaged, Vec<mir::Constant>)>,
+    pub global_variables: Vec<GlobalVariable>,
     pub global_lists: Vec<GlobalList>,
 }
 
@@ -23,10 +23,10 @@ pub fn s(
         .documents()
         .flat_map(|it| it.lets().chain(it.sprites().flat_map(ast::Sprite::lets)))
         .filter_map(|it| {
-            Some((
-                it.variable().unwrap().unmanaged(),
-                eval_expression(&mut e, it.value().unwrap()).ok()?,
-            ))
+            Some(GlobalVariable {
+                source: it.variable().unwrap().unmanaged(),
+                initial_value: eval_expression(&mut e, it.value().unwrap()).ok()?,
+            })
         })
         .collect();
 
@@ -36,9 +36,14 @@ pub fn s(
     }
 }
 
+pub struct GlobalVariable {
+    pub source: ast::VariableDefinitionUnmanaged,
+    pub initial_value: Vec<mir::Constant>,
+}
+
 pub struct GlobalList {
     source: ast::ListConstructorUnmanaged,
-    items: Vec<mir::Constant>,
+    initial_items: Vec<mir::Constant>,
 }
 
 struct Evaluator<'a> {
@@ -92,7 +97,7 @@ fn eval_expression(
             }
             e.global_lists.push(GlobalList {
                 source: it.unmanaged(),
-                items: res?,
+                initial_items: res?,
             });
 
             todo!("support returning lists from this function")

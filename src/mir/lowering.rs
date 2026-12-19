@@ -33,11 +33,12 @@ pub fn lower<'src>(
     let variables = constants
         .global_variables
         .iter()
-        .map(|(source_variable, values)| {
-            let mir_variables = values
+        .map(|global_variable| {
+            let mir_variables = global_variable
+                .initial_value
                 .iter()
                 .map(|&value| program.variables.insert(mir::Variable { value }));
-            (*source_variable, mir_variables.collect())
+            (global_variable.source, mir_variables.collect())
         })
         .collect();
 
