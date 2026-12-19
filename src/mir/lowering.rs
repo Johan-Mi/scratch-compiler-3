@@ -254,14 +254,8 @@ fn lower_value_expression(
         ast::Expression::Index(it) => {
             let lists = lower_list_expression(it.lhs().unwrap(), basic_block, c);
             let index = one(lower_value_expression(it.rhs().unwrap(), basic_block, c));
-            let basic_block = &mut c.program.basic_blocks[basic_block].0;
-            let start = basic_block.len();
-            basic_block.extend(lists.iter().map(|&list| {
-                let source = mir::Ref::List { list, index };
-                c.program.ops.insert(mir::Op::Load { source })
-            }));
-            let ops = basic_block[start..].iter().map(|&op| mir::Value::Op(op));
-            ops.collect()
+            let sources = lists.iter().map(|&list| mir::Ref::List { list, index });
+            load(sources, basic_block, c)
         }
         ast::Expression::NamedArgument(it) => {
             lower_value_expression(it.value().unwrap(), basic_block, c)
