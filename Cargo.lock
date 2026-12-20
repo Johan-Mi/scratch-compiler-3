@@ -105,8 +105,8 @@ dependencies = [
 
 [[package]]
 name = "scc"
-version = "0.2.0"
-source = "git+https://github.com/Johan-Mi/scc#57e2584bca91b3de7f71c0ed38a93f0ec7adc42f"
+version = "0.2.1"
+source = "git+https://github.com/Johan-Mi/scc#040bc5bb3053206c83e85bee93dbbfd88ea88227"
 
 [[package]]
 name = "scratch-compiler-3"
