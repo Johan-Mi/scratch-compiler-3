@@ -11,7 +11,7 @@ pub fn compile(
     output_path: &str,
 ) -> Result<(), String> {
     let mut project = sb3::Project::default();
-    let output_file = File::create(output_path).map_err(|err| err.to_string())?;
+    let mut output_file = File::create(output_path).map_err(|err| err.to_string())?;
     for sprite in ast.documents().flat_map(ast::Document::sprites) {
         let mut target = {
             let span = sprite.name().unwrap().span();
@@ -113,7 +113,9 @@ pub fn compile(
             compiler.function(it, body);
         }
     }
-    project.finish(output_file).map_err(|err| err.to_string())
+    project
+        .finish(&mut output_file)
+        .map_err(|err| err.to_string())
 }
 
 struct Compiler<'src, 'project> {
