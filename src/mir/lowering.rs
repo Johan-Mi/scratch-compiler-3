@@ -118,7 +118,7 @@ fn lower_block(block: ast::Block, c: &mut Context) -> Id<mir::BasicBlock> {
 fn lower_statement(statement: ast::Statement, basic_block: Id<mir::BasicBlock>, c: &mut Context) {
     match statement {
         ast::Statement::Let(it) => {
-            let values = lower_value_expression(it.value().unwrap(), basic_block, c);
+            let values = lower_value_expression(it.initializer().unwrap(), basic_block, c);
             let variables = Vec::from_fn(values.len(), |_| {
                 let value = mir::Constant::PLACEHOLDER;
                 c.program.variables.insert(mir::Variable { value })

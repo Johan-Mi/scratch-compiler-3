@@ -243,7 +243,7 @@ impl<'src> Let<'src> {
         Some(VariableDefinition { syntax })
     }
 
-    pub fn value(self) -> Option<Expression<'src>> {
+    pub fn initializer(self) -> Option<Expression<'src>> {
         child(self.syntax)
     }
 }

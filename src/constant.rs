@@ -25,7 +25,7 @@ pub fn s(
         .filter_map(|it| {
             Some(GlobalVariable {
                 source: it.variable().unwrap().unmanaged(),
-                initial_value: eval_expression(&mut e, it.value().unwrap()).ok()?,
+                initial_value: eval_expression(&mut e, it.initializer().unwrap()).ok()?,
             })
         })
         .collect();

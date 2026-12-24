@@ -101,10 +101,10 @@ pub fn check<'src>(
         .filter(|it| matches!(it.kind(), K::Document | K::Sprite))
         .flat_map(cst::Node::children)
         .filter_map(ast::Let::cast)
-        .filter_map(|it| Some((it.variable()?.unmanaged(), it.value()?)))
-        .for_each(|(variable, value)| {
+        .filter_map(|it| Some((it.variable()?.unmanaged(), it.initializer()?)))
+        .for_each(|(initializer, value)| {
             if let Some(ty) = of(value, None, &mut c) {
-                assert!(c.variable_types.insert(variable, ty).is_none());
+                assert!(c.variable_types.insert(initializer, ty).is_none());
             }
         });
 
@@ -175,8 +175,8 @@ fn check_block<'src>(block: ast::Block<'src>, c: &mut Checker<'_, 'src>) {
 fn check_statement<'src>(statement: ast::Statement<'src>, c: &mut Checker<'_, 'src>) {
     match statement {
         ast::Statement::Let(it) => {
-            if let Some(value) = it.value()
-                && let Some(ty) = of(value, None, c)
+            if let Some(initializer) = it.initializer()
+                && let Some(ty) = of(initializer, None, c)
                 && let Some(variable) = it.variable()
             {
                 assert!(c.variable_types.insert(variable.unmanaged(), ty).is_none());
@@ -186,7 +186,7 @@ fn check_statement<'src>(statement: ast::Statement<'src>, c: &mut Checker<'_, 's
                             "type `{}` cannot be used at runtime",
                             ty.display(c.code_map)
                         ),
-                        [primary(value.syntax().span(), "")],
+                        [primary(initializer.syntax().span(), "")],
                     );
                 }
             }
