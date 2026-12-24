@@ -80,6 +80,7 @@ pub fn lower<'src>(
         resolved_variables,
         typing,
         layouts,
+        constants,
         functions,
         variables,
         current_function: None,
@@ -102,6 +103,7 @@ struct Context<'src, 'lower> {
     resolved_variables: &'lower name::S,
     typing: &'lower ty::Ping<'src>,
     layouts: &'lower ty::layout::S,
+    constants: &'lower constant::S,
     functions: HashMap<ast::FunctionUnmanaged, Id<mir::BasicBlock>>,
     variables: HashMap<ast::VariableDefinitionUnmanaged, Vec<Id<mir::Variable>>>,
     current_function: Option<ast::Function<'src>>,
@@ -275,8 +277,7 @@ fn lower_list_expression(
     c: &mut Context,
 ) -> Vec<Id<mir::List>> {
     match expression {
-        ast::Expression::Variable(_)
-        | ast::Expression::FunctionCall(_)
+        ast::Expression::FunctionCall(_)
         | ast::Expression::Index(_)
         | ast::Expression::Literal(_)
         | ast::Expression::Lvalue(_)
@@ -284,6 +285,9 @@ fn lower_list_expression(
 
         ast::Expression::Parenthesized(it) => {
             lower_list_expression(it.inner().unwrap(), basic_block, c)
+        }
+        ast::Expression::Variable(it) => {
+            c.constants.list_constants[c.resolved_variables.get(&it.unmanaged()).unwrap()].clone()
         }
         ast::Expression::NamedArgument(it) => {
             lower_list_expression(it.value().unwrap(), basic_block, c)
@@ -327,8 +331,7 @@ fn lower_ref_expression(
     c: &mut Context,
 ) -> Vec<mir::Ref> {
     match expression {
-        ast::Expression::Variable(_)
-        | ast::Expression::FunctionCall(_)
+        ast::Expression::FunctionCall(_)
         | ast::Expression::Index(_)
         | ast::Expression::Literal(_)
         | ast::Expression::ListConstructor(_)
@@ -336,6 +339,9 @@ fn lower_ref_expression(
 
         ast::Expression::Parenthesized(it) => {
             lower_ref_expression(it.inner().unwrap(), basic_block, c)
+        }
+        ast::Expression::Variable(it) => {
+            c.constants.ref_constants[c.resolved_variables.get(&it.unmanaged()).unwrap()].clone()
         }
         ast::Expression::NamedArgument(it) => {
             lower_ref_expression(it.value().unwrap(), basic_block, c)
