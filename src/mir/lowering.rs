@@ -23,7 +23,7 @@ pub fn lower<'src>(
     };
 
     let mut program = mir::Program::default();
-    let functions: HashMap<_, _> = function_asts()
+    let function_bodies: HashMap<_, _> = function_asts()
         .map(|(it, _)| it.unmanaged())
         .zip(std::iter::repeat_with(|| {
             program.basic_blocks.insert(mir::BasicBlock(Vec::new()))
@@ -42,9 +42,9 @@ pub fn lower<'src>(
         })
         .collect();
 
-    program.functions = function_asts()
+    program.function_signatures = function_asts()
         .map(|(function, _)| {
-            let body = functions[&function.unmanaged()];
+            let body = function_bodies[&function.unmanaged()];
             let signature = lower_function_signature(code_map, typing, layouts, function);
             (body, signature)
         })
@@ -57,13 +57,13 @@ pub fn lower<'src>(
         typing,
         layouts,
         constants,
-        functions,
+        function_bodies,
         variables,
         current_function: None,
     };
 
     for (function, body) in function_asts() {
-        let basic_block = context.functions[&function.unmanaged()];
+        let basic_block = context.function_bodies[&function.unmanaged()];
         context.current_function = Some(function);
         for statement in body.statements() {
             lower_statement(statement, basic_block, &mut context);
@@ -78,20 +78,20 @@ fn lower_function_signature<'src>(
     typing: &ty::Ping,
     layouts: &HashMap<ast::StructUnmanaged, Vec<std::range::Range<usize>>>,
     function: ast::Function,
-) -> mir::Function<'src> {
+) -> mir::FunctionSignature<'src> {
     let pos = function.syntax().span().low();
     let file = code_map.find_file(pos);
     let name = file.source_slice(function.name().unwrap().span());
     match name {
-        "when-flag-clicked" => mir::Function::WhenFlagClicked,
-        "when-key-pressed" => mir::Function::WhenKeyPressed {
+        "when-flag-clicked" => mir::FunctionSignature::WhenFlagClicked,
+        "when-key-pressed" => mir::FunctionSignature::WhenKeyPressed {
             key: function.tag().unwrap().span().low(),
         },
-        "when-cloned" => mir::Function::WhenCloned,
-        "when-received" => mir::Function::WhenReceived {
+        "when-cloned" => mir::FunctionSignature::WhenCloned,
+        "when-received" => mir::FunctionSignature::WhenReceived {
             message: function.tag().unwrap().span().low(),
         },
-        _ => mir::Function::Normal {
+        _ => mir::FunctionSignature::Normal {
             name,
             parameter_count: ty::parameters_of(function, &typing.type_expressions)
                 .map(|it| ty::layout::size(it.base, layouts))
@@ -113,7 +113,7 @@ struct Context<'src, 'lower> {
     typing: &'lower ty::Ping<'src>,
     layouts: &'lower ty::layout::S,
     constants: &'lower constant::S,
-    functions: HashMap<ast::FunctionUnmanaged, Id<mir::BasicBlock>>,
+    function_bodies: HashMap<ast::FunctionUnmanaged, Id<mir::BasicBlock>>,
     variables: HashMap<ast::VariableDefinitionUnmanaged, Vec<Id<mir::Variable>>>,
     current_function: Option<ast::Function<'src>>,
 }
@@ -526,14 +526,14 @@ fn lower_call(
         return lower_intrinsic_call(function, &values, lists, refs, basic_block, c);
     }
 
-    let function = c.functions[&function.unmanaged()];
+    let function = c.function_bodies[&function.unmanaged()];
     let call_op = c.program.ops.insert(mir::Op::Call {
         function,
         arguments: values.into_iter().flatten().collect(),
     });
     c.program.basic_blocks[basic_block].0.push(call_op);
 
-    let return_value_count = c.program.functions[&function]
+    let return_value_count = c.program.function_signatures[&function]
         .return_value_count()
         .unwrap_or_default();
     Vec::from_fn(return_value_count, |index| mir::Value::Returned {

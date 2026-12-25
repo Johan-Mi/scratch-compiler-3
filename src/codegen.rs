@@ -61,7 +61,7 @@ pub fn compile(
             .collect();
 
         let returns = mir
-            .functions
+            .function_signatures
             .iter()
             .filter_map(|(big, it)| Some((big, it.return_value_count()?)))
             .enumerate()
@@ -76,10 +76,10 @@ pub fn compile(
             .collect();
 
         let (procedures, points) = mir
-            .functions
+            .function_signatures
             .iter()
             .filter_map(|(&basic_block, &it)| {
-                let mir::Function::Normal {
+                let mir::FunctionSignature::Normal {
                     name,
                     parameter_count,
                     ..
@@ -109,7 +109,7 @@ pub fn compile(
             string_literals,
         };
 
-        for (&body, &it) in &mir.functions {
+        for (&body, &it) in &mir.function_signatures {
             compiler.function(it, body);
         }
     }
@@ -132,17 +132,19 @@ struct Compiler<'src, 'project> {
 }
 
 impl<'src> Compiler<'src, '_> {
-    fn function(&mut self, it: mir::Function, body: Id<mir::BasicBlock>) {
+    fn function(&mut self, it: mir::FunctionSignature, body: Id<mir::BasicBlock>) {
         match it {
-            mir::Function::WhenFlagClicked => self.target.start_script(block::when_flag_clicked()),
-            mir::Function::WhenKeyPressed { key } => self
+            mir::FunctionSignature::WhenFlagClicked => {
+                self.target.start_script(block::when_flag_clicked());
+            }
+            mir::FunctionSignature::WhenKeyPressed { key } => self
                 .target
                 .start_script(block::when_key_pressed(&self.string_literals[&key])),
-            mir::Function::WhenCloned => self.target.start_script(block::when_cloned()),
-            mir::Function::WhenReceived { message } => self
+            mir::FunctionSignature::WhenCloned => self.target.start_script(block::when_cloned()),
+            mir::FunctionSignature::WhenReceived { message } => self
                 .target
                 .start_script(block::when_received(&self.string_literals[&message])),
-            mir::Function::Normal { .. } => {
+            mir::FunctionSignature::Normal { .. } => {
                 let _: sb3::InsertionPoint =
                     self.target.insert_at(self.points.remove(&body).unwrap());
             }

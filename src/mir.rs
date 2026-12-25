@@ -10,7 +10,7 @@ use std::collections::HashMap;
 #[derive(Default)]
 #[cfg_attr(debug_assertions, derive(Debug))]
 pub struct Program<'src> {
-    pub functions: HashMap<Id<BasicBlock>, Function<'src>>,
+    pub function_signatures: HashMap<Id<BasicBlock>, FunctionSignature<'src>>,
     pub basic_blocks: Map<BasicBlock>,
     pub ops: Map<Op>,
     pub variables: Map<Variable>,
@@ -19,7 +19,7 @@ pub struct Program<'src> {
 
 #[derive(Clone, Copy)]
 #[cfg_attr(debug_assertions, derive(Debug))]
-pub enum Function<'src> {
+pub enum FunctionSignature<'src> {
     WhenFlagClicked,
     WhenKeyPressed {
         key: codemap::Pos,
@@ -35,7 +35,7 @@ pub enum Function<'src> {
     },
 }
 
-impl Function<'_> {
+impl FunctionSignature<'_> {
     pub const fn return_value_count(self) -> Option<usize> {
         match self {
             Self::Normal {
