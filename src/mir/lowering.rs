@@ -44,33 +44,9 @@ pub fn lower<'src>(
 
     program.functions = function_asts()
         .map(|(function, _)| {
-            let pos = function.syntax().span().low();
-            let basic_block = functions[&function.unmanaged()];
-            let file = code_map.find_file(pos);
-            let name = file.source_slice(function.name().unwrap().span());
-            let function = match name {
-                "when-flag-clicked" => mir::Function::WhenFlagClicked,
-                "when-key-pressed" => mir::Function::WhenKeyPressed {
-                    key: function.tag().unwrap().span().low(),
-                },
-                "when-cloned" => mir::Function::WhenCloned,
-                "when-received" => mir::Function::WhenReceived {
-                    message: function.tag().unwrap().span().low(),
-                },
-                _ => mir::Function::Normal {
-                    name,
-                    parameter_count: ty::parameters_of(function, &typing.type_expressions)
-                        .map(|it| ty::layout::size(it.base, layouts))
-                        .sum(),
-                    return_value_count: ty::layout::size(
-                        ty::returned_by(function.into(), &typing.type_expressions)
-                            .unwrap()
-                            .base,
-                        layouts,
-                    ),
-                },
-            };
-            (basic_block, function)
+            let body = functions[&function.unmanaged()];
+            let signature = lower_function_signature(code_map, typing, layouts, function);
+            (body, signature)
         })
         .collect();
 
@@ -95,6 +71,39 @@ pub fn lower<'src>(
     }
 
     context.program
+}
+
+fn lower_function_signature<'src>(
+    code_map: &'src codemap::CodeMap,
+    typing: &ty::Ping,
+    layouts: &HashMap<ast::StructUnmanaged, Vec<std::range::Range<usize>>>,
+    function: ast::Function,
+) -> mir::Function<'src> {
+    let pos = function.syntax().span().low();
+    let file = code_map.find_file(pos);
+    let name = file.source_slice(function.name().unwrap().span());
+    match name {
+        "when-flag-clicked" => mir::Function::WhenFlagClicked,
+        "when-key-pressed" => mir::Function::WhenKeyPressed {
+            key: function.tag().unwrap().span().low(),
+        },
+        "when-cloned" => mir::Function::WhenCloned,
+        "when-received" => mir::Function::WhenReceived {
+            message: function.tag().unwrap().span().low(),
+        },
+        _ => mir::Function::Normal {
+            name,
+            parameter_count: ty::parameters_of(function, &typing.type_expressions)
+                .map(|it| ty::layout::size(it.base, layouts))
+                .sum(),
+            return_value_count: ty::layout::size(
+                ty::returned_by(function.into(), &typing.type_expressions)
+                    .unwrap()
+                    .base,
+                layouts,
+            ),
+        },
+    }
 }
 
 struct Context<'src, 'lower> {
