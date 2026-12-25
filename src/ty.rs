@@ -448,15 +448,6 @@ fn of_field_access<'src>(
     c.type_expressions.get(&field.ty()?.unmanaged()).copied()
 }
 
-pub fn parameters_of<'src>(
-    function: ast::Function,
-    type_expressions: &HashMap<ast::TypeExpressionUnmanaged, Type<'src>>,
-) -> impl Iterator<Item = Type<'src>> {
-    function
-        .parameters()
-        .map(|it| type_expressions[&it.ty().unwrap().unmanaged()])
-}
-
 pub fn returned_by<'src>(
     function_like: ast::FunctionLike<'src>,
     type_expressions: &HashMap<ast::TypeExpressionUnmanaged, Type<'src>>,

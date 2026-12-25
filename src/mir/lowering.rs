@@ -93,7 +93,9 @@ fn lower_function_signature<'src>(
         },
         _ => mir::FunctionSignature::Normal {
             name,
-            parameter_count: ty::parameters_of(function, &typing.type_expressions)
+            parameter_count: function
+                .parameters()
+                .map(|it| typing.type_expressions[&it.ty().unwrap().unmanaged()])
                 .map(|it| ty::layout::size(it.base, layouts))
                 .sum(),
             return_value_count: ty::layout::size(
@@ -386,7 +388,11 @@ fn lower_variable(
             })
             .unwrap();
         let mut range = 0..0;
-        for ty in ty::parameters_of(function, &c.typing.type_expressions).take(parameter + 1) {
+        for ty in function
+            .parameters()
+            .map(|p| c.typing.type_expressions[&p.ty().unwrap().unmanaged()])
+            .take(parameter + 1)
+        {
             range = range.end..range.end + ty::layout::size(ty.base, c.layouts);
         }
         range
