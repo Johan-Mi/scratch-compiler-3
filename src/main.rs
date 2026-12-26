@@ -1,6 +1,5 @@
 mod ast;
 mod codegen;
-mod constant;
 #[cfg(debug_assertions)]
 mod debug;
 mod diagnostics;
@@ -85,19 +84,13 @@ fn real_main(code_map: &mut CodeMap, diagnostics: &mut Diagnostics) -> Result<()
         return Err(());
     }
 
-    let constants = constant::s(ast, code_map, &resolved_variables, &typing, diagnostics);
-
-    if diagnostics.have_errors() {
-        return Err(());
-    }
-
     let mut mir = mir::lower(
         ast,
         code_map,
+        diagnostics,
         &resolved_variables,
         &typing,
         &layouts,
-        &constants,
     );
     mir::linearity::spill(&mut mir);
 

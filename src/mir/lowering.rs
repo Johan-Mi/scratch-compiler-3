@@ -1,15 +1,15 @@
 use crate::ast::{self, Node};
-use crate::{constant, mir, name, ty};
+use crate::{Diagnostics, diagnostics::primary, mir, name, parser::K, ty};
 use map::Id;
 use std::collections::HashMap;
 
 pub fn lower<'src>(
     ast: ast::Program<'src>,
     code_map: &'src codemap::CodeMap,
+    diagnostics: &mut Diagnostics,
     resolved_variables: &name::S,
     typing: &ty::Ping<'src>,
     layouts: &ty::layout::S,
-    constants: &constant::S,
 ) -> mir::Program<'src> {
     let function_asts = || {
         ast.documents()
@@ -30,18 +30,6 @@ pub fn lower<'src>(
         }))
         .collect();
 
-    let variables = constants
-        .global_variables
-        .iter()
-        .map(|global_variable| {
-            let mir_variables = global_variable
-                .initial_value
-                .iter()
-                .map(|&value| program.variables.insert(mir::Variable { value }));
-            (global_variable.source, mir_variables.collect())
-        })
-        .collect();
-
     program.function_signatures = function_asts()
         .map(|(function, _)| {
             let body = function_bodies[&function.unmanaged()];
@@ -53,14 +41,24 @@ pub fn lower<'src>(
     let mut context = Context {
         program,
         code_map,
+        diagnostics,
         resolved_variables,
         typing,
         layouts,
-        constants,
         function_bodies,
-        variables,
+        variables: HashMap::new(),
         current_function: None,
+        list_constants: HashMap::new(),
+        ref_constants: HashMap::new(),
     };
+
+    for it in ast.documents().flat_map(ast::Document::lets).chain(
+        ast.documents()
+            .flat_map(ast::Document::sprites)
+            .flat_map(ast::Sprite::lets),
+    ) {
+        lower_let(it, None, &mut context);
+    }
 
     for (function, body) in function_asts() {
         let basic_block = context.function_bodies[&function.unmanaged()];
@@ -111,13 +109,15 @@ fn lower_function_signature<'src>(
 struct Context<'src, 'lower> {
     program: mir::Program<'src>,
     code_map: &'lower codemap::CodeMap,
+    diagnostics: &'lower mut Diagnostics,
     resolved_variables: &'lower name::S,
     typing: &'lower ty::Ping<'src>,
     layouts: &'lower ty::layout::S,
-    constants: &'lower constant::S,
     function_bodies: HashMap<ast::FunctionUnmanaged, Id<mir::BasicBlock>>,
     variables: HashMap<ast::VariableDefinitionUnmanaged, Vec<Id<mir::Variable>>>,
     current_function: Option<ast::Function<'src>>,
+    list_constants: HashMap<ast::VariableDefinitionUnmanaged, Vec<map::Id<mir::List>>>,
+    ref_constants: HashMap<ast::VariableDefinitionUnmanaged, Vec<mir::Ref>>,
 }
 
 fn lower_block(block: ast::Block, c: &mut Context) -> Id<mir::BasicBlock> {
@@ -130,28 +130,14 @@ fn lower_block(block: ast::Block, c: &mut Context) -> Id<mir::BasicBlock> {
 
 fn lower_statement(statement: ast::Statement, basic_block: Id<mir::BasicBlock>, c: &mut Context) {
     match statement {
-        ast::Statement::Let(it) => {
-            let values = lower_value_expression(it.initializer().unwrap(), basic_block, c);
-            let variables = Vec::from_fn(values.len(), |_| {
-                let value = mir::Constant::PLACEHOLDER;
-                c.program.variables.insert(mir::Variable { value })
-            });
-            let stores = std::iter::zip(&variables, values).map(|(&variable, value)| {
-                c.program.ops.insert(mir::Op::Store {
-                    target: mir::Ref::Variable(variable),
-                    value,
-                })
-            });
-            c.program.basic_blocks[basic_block].0.extend(stores);
-            let node = it.variable().unwrap().unmanaged();
-            assert!(c.variables.insert(node, variables).is_none());
-        }
+        ast::Statement::Let(it) => lower_let(it, Some(basic_block), c),
         ast::Statement::If(it) => {
-            let condition = one(lower_value_expression(
-                it.condition().unwrap(),
-                basic_block,
-                c,
-            ));
+            let Ok(condition) =
+                lower_value_expression(it.condition().unwrap(), Some(basic_block), c)
+            else {
+                return;
+            };
+            let condition = one(condition);
             let then = lower_block(it.then().unwrap(), c);
             let r#else = c.program.basic_blocks.insert(mir::BasicBlock(Vec::new()));
             if let Some(else_clause) = it.else_clause() {
@@ -194,7 +180,11 @@ fn lower_statement(statement: ast::Statement, basic_block: Id<mir::BasicBlock>, 
             let variable = c.program.variables.insert(mir::Variable { value });
             let node = it.variable().unwrap().unmanaged();
             assert!(c.variables.insert(node, [variable].into()).is_none());
-            let times = one(lower_value_expression(it.times().unwrap(), basic_block, c));
+            let Ok(times) = lower_value_expression(it.times().unwrap(), Some(basic_block), c)
+            else {
+                return;
+            };
+            let times = one(times);
             let body = lower_block(it.body().unwrap(), c);
             let op = c.program.ops.insert(mir::Op::For {
                 variable,
@@ -204,12 +194,60 @@ fn lower_statement(statement: ast::Statement, basic_block: Id<mir::BasicBlock>, 
             c.program.basic_blocks[basic_block].0.push(op);
         }
         ast::Statement::Return(it) => {
-            let values = lower_value_expression(it.expression().unwrap(), basic_block, c);
+            let Ok(values) = lower_value_expression(it.expression().unwrap(), Some(basic_block), c)
+            else {
+                return;
+            };
             let op = c.program.ops.insert(mir::Op::Return { values });
             c.program.basic_blocks[basic_block].0.push(op);
         }
         ast::Statement::Expression(it) => {
-            assert!(lower_value_expression(it, basic_block, c).is_empty());
+            let Ok(values) = lower_value_expression(it, Some(basic_block), c) else {
+                return;
+            };
+            assert!(values.is_empty());
+        }
+    }
+}
+
+fn lower_let(it: ast::Let, basic_block: Option<Id<mir::BasicBlock>>, c: &mut Context) {
+    let variable = it.variable().unwrap().unmanaged();
+    let initializer = it.initializer().unwrap();
+    match c.typing.expression_types[&initializer.unmanaged()].shape {
+        ty::Shape::Flat => {
+            let Ok(values) = lower_value_expression(it.initializer().unwrap(), basic_block, c)
+            else {
+                return;
+            };
+            let variables = Vec::from_fn(values.len(), |_| {
+                let value = mir::Constant::PLACEHOLDER;
+                c.program.variables.insert(mir::Variable { value })
+            });
+            if let Some(basic_block) = basic_block {
+                let stores = std::iter::zip(&variables, values).map(|(&mir_variable, value)| {
+                    c.program.ops.insert(mir::Op::Store {
+                        target: mir::Ref::Variable(mir_variable),
+                        value,
+                    })
+                });
+                c.program.basic_blocks[basic_block].0.extend(stores);
+                let node = it.variable().unwrap().unmanaged();
+                assert!(c.variables.insert(node, variables).is_none());
+            } else {
+                todo!()
+            }
+        }
+        ty::Shape::List => {
+            let Ok(list) = lower_list_expression(initializer, basic_block, c) else {
+                return;
+            };
+            assert!(c.list_constants.insert(variable, list).is_none());
+        }
+        ty::Shape::Ref => {
+            let Ok(r#ref) = lower_ref_expression(initializer, basic_block, c) else {
+                return;
+            };
+            assert!(c.ref_constants.insert(variable, r#ref).is_none());
         }
     }
 }
@@ -231,17 +269,23 @@ fn lower_while(
         value: mir::Constant::PLACEHOLDER,
     });
     let condition_block = c.program.basic_blocks.insert(mir::BasicBlock(Vec::new()));
-    let mut value = one(lower_value_expression(condition, condition_block, c));
+    let Ok(condition) = lower_value_expression(condition, Some(condition_block), c) else {
+        return;
+    };
+    let mut condition = one(condition);
     match kind {
         LoopKind::While => {}
         LoopKind::Until => {
-            let not = c.program.ops.insert(mir::Op::Not(value));
+            let not = c.program.ops.insert(mir::Op::Not(condition));
             c.program.basic_blocks[condition_block].0.push(not);
-            value = mir::Value::Op(not);
+            condition = mir::Value::Op(not);
         }
     }
     let target = mir::Ref::Variable(variable);
-    let store = c.program.ops.insert(mir::Op::Store { target, value });
+    let store = c.program.ops.insert(mir::Op::Store {
+        target,
+        value: condition,
+    });
     c.program.basic_blocks[condition_block].0.push(store);
     let body = lower_block(body, c);
     let op = c.program.ops.insert(mir::Op::While {
@@ -254,26 +298,40 @@ fn lower_while(
 
 fn lower_value_expression(
     expression: ast::Expression,
-    basic_block: Id<mir::BasicBlock>,
+    basic_block: Option<Id<mir::BasicBlock>>,
     c: &mut Context,
-) -> Vec<mir::Value> {
+) -> Result<Vec<mir::Value>, ()> {
     match expression {
         ast::Expression::Lvalue(_) | ast::Expression::ListConstructor(_) => unreachable!(),
 
         ast::Expression::Parenthesized(it) => {
             lower_value_expression(it.inner().unwrap(), basic_block, c)
         }
-        ast::Expression::Variable(it) => lower_variable(it, basic_block, c),
+        ast::Expression::Variable(it) => {
+            let basic_block = basic_block.ok_or_else(|| {
+                c.diagnostics.error(
+                    "non-constant variable cannot be used in constant",
+                    [primary(expression.syntax().span(), "")],
+                );
+            })?;
+            Ok(lower_variable(it, basic_block, c))
+        }
         ast::Expression::FunctionCall(it) => lower_call(it, basic_block, c),
         ast::Expression::Index(it) => {
-            let sources = lower_index(it, basic_block, c);
-            load(sources, basic_block, c)
+            let basic_block = basic_block.ok_or_else(|| {
+                c.diagnostics.error(
+                    "indexing is not supported in constants",
+                    [primary(expression.syntax().span(), "")],
+                );
+            })?;
+            let sources = lower_index(it, basic_block, c)?;
+            Ok(load(sources, basic_block, c))
         }
         ast::Expression::NamedArgument(it) => {
             lower_value_expression(it.value().unwrap(), basic_block, c)
         }
         ast::Expression::Literal(it) => {
-            [mir::Value::Constant(constant::eval_literal(it, c.code_map))].into()
+            Ok([mir::Value::Constant(eval_literal(it, c.code_map))].into())
         }
         ast::Expression::TypeAscription(it) => {
             lower_value_expression(it.inner().unwrap(), basic_block, c)
@@ -284,9 +342,9 @@ fn lower_value_expression(
 
 fn lower_list_expression(
     expression: ast::Expression,
-    basic_block: Id<mir::BasicBlock>,
+    basic_block: Option<Id<mir::BasicBlock>>,
     c: &mut Context,
-) -> Vec<Id<mir::List>> {
+) -> Result<Vec<Id<mir::List>>, ()> {
     match expression {
         ast::Expression::FunctionCall(_)
         | ast::Expression::Index(_)
@@ -298,7 +356,7 @@ fn lower_list_expression(
             lower_list_expression(it.inner().unwrap(), basic_block, c)
         }
         ast::Expression::Variable(it) => {
-            c.constants.list_constants[c.resolved_variables.get(&it.unmanaged()).unwrap()].clone()
+            Ok(c.list_constants[c.resolved_variables.get(&it.unmanaged()).unwrap()].clone())
         }
         ast::Expression::NamedArgument(it) => {
             lower_list_expression(it.value().unwrap(), basic_block, c)
@@ -315,32 +373,38 @@ fn lower_list_expression(
 fn lower_list_constructor(
     it: ast::ListConstructor,
     unmanaged: ast::ExpressionUnmanaged,
-    basic_block: Id<mir::BasicBlock>,
+    basic_block: Option<Id<mir::BasicBlock>>,
     c: &mut Context,
-) -> Vec<Id<mir::List>> {
+) -> Result<Vec<Id<mir::List>>, ()> {
     let base = c.typing.expression_types[&unmanaged].base;
     let size = ty::layout::size(base, c.layouts);
     let lists = Vec::from_fn(size, |_| c.program.lists.insert(mir::List::default()));
-    c.program.basic_blocks[basic_block].0.extend(
-        lists
-            .iter()
-            .map(|&list| c.program.ops.insert(mir::Op::DeleteAll(list))),
-    );
-    for item in it.iter() {
-        let values = lower_value_expression(item, basic_block, c);
+
+    if let Some(basic_block) = basic_block {
         c.program.basic_blocks[basic_block].0.extend(
-            std::iter::zip(&lists, values)
-                .map(|(&list, value)| c.program.ops.insert(mir::Op::Push { list, value })),
+            lists
+                .iter()
+                .map(|&list| c.program.ops.insert(mir::Op::DeleteAll(list))),
         );
+        for item in it.iter() {
+            let values = lower_value_expression(item, Some(basic_block), c)?;
+            c.program.basic_blocks[basic_block].0.extend(
+                std::iter::zip(&lists, values)
+                    .map(|(&list, value)| c.program.ops.insert(mir::Op::Push { list, value })),
+            );
+        }
+    } else {
+        todo!()
     }
-    lists
+
+    Ok(lists)
 }
 
 fn lower_ref_expression(
     expression: ast::Expression,
-    basic_block: Id<mir::BasicBlock>,
+    basic_block: Option<Id<mir::BasicBlock>>,
     c: &mut Context,
-) -> Vec<mir::Ref> {
+) -> Result<Vec<mir::Ref>, ()> {
     match expression {
         ast::Expression::FunctionCall(_)
         | ast::Expression::Index(_)
@@ -352,7 +416,7 @@ fn lower_ref_expression(
             lower_ref_expression(it.inner().unwrap(), basic_block, c)
         }
         ast::Expression::Variable(it) => {
-            c.constants.ref_constants[c.resolved_variables.get(&it.unmanaged()).unwrap()].clone()
+            Ok(c.ref_constants[c.resolved_variables.get(&it.unmanaged()).unwrap()].clone())
         }
         ast::Expression::NamedArgument(it) => {
             lower_ref_expression(it.value().unwrap(), basic_block, c)
@@ -403,10 +467,10 @@ fn lower_variable(
 
 fn lower_field_access(
     access: ast::FieldAccess,
-    basic_block: Id<mir::BasicBlock>,
+    basic_block: Option<Id<mir::BasicBlock>>,
     c: &mut Context,
-) -> Vec<mir::Value> {
-    let mut values = lower_value_expression(access.aggregate(), basic_block, c);
+) -> Result<Vec<mir::Value>, ()> {
+    let mut values = lower_value_expression(access.aggregate(), basic_block, c)?;
     let ty = c.typing.expression_types[&access.aggregate().unmanaged()];
     assert_eq!(ty::Shape::Flat, ty.shape);
     let ty::Base::Struct(ty) = ty.base else {
@@ -426,14 +490,14 @@ fn lower_field_access(
         })
         .unwrap();
     let range = c.layouts[&ty.unmanaged()][field_index];
-    values.drain(range).collect()
+    Ok(values.drain(range).collect())
 }
 
 fn lower_lvalue(
     expression: ast::Expression,
-    basic_block: Id<mir::BasicBlock>,
+    basic_block: Option<Id<mir::BasicBlock>>,
     c: &mut Context,
-) -> Vec<mir::Ref> {
+) -> Result<Vec<mir::Ref>, ()> {
     match expression {
         ast::Expression::Parenthesized(_)
         | ast::Expression::FunctionCall(_)
@@ -443,11 +507,19 @@ fn lower_lvalue(
         | ast::Expression::ListConstructor(_)
         | ast::Expression::TypeAscription(_) => unreachable!(),
 
-        ast::Expression::Variable(it) => c.variables[&c.resolved_variables[&it.unmanaged()]]
+        ast::Expression::Variable(it) => Ok(c.variables[&c.resolved_variables[&it.unmanaged()]]
             .iter()
             .map(|&it| mir::Ref::Variable(it))
-            .collect(),
-        ast::Expression::Index(it) => lower_index(it, basic_block, c).collect(),
+            .collect()),
+        ast::Expression::Index(it) => {
+            let basic_block = basic_block.ok_or_else(|| {
+                c.diagnostics.error(
+                    "indexing is not supported in constants",
+                    [primary(expression.syntax().span(), "")],
+                );
+            })?;
+            Ok(lower_index(it, basic_block, c)?.collect())
+        }
         ast::Expression::FieldAccess(access) => lower_lvalue_field_access(access, basic_block, c),
     }
 }
@@ -456,20 +528,24 @@ fn lower_index<'src>(
     it: ast::Index<'src>,
     basic_block: Id<mir::BasicBlock>,
     c: &mut Context,
-) -> impl Iterator<Item = mir::Ref> + 'src {
-    let lists = lower_list_expression(it.lhs().unwrap(), basic_block, c);
-    let index = one(lower_value_expression(it.rhs().unwrap(), basic_block, c));
-    lists
+) -> Result<impl Iterator<Item = mir::Ref> + 'src, ()> {
+    let lists = lower_list_expression(it.lhs().unwrap(), Some(basic_block), c)?;
+    let index = one(lower_value_expression(
+        it.rhs().unwrap(),
+        Some(basic_block),
+        c,
+    )?);
+    Ok(lists
         .into_iter()
-        .map(move |list| mir::Ref::List { list, index })
+        .map(move |list| mir::Ref::List { list, index }))
 }
 
 fn lower_lvalue_field_access(
     access: ast::FieldAccess,
-    basic_block: Id<mir::BasicBlock>,
+    basic_block: Option<Id<mir::BasicBlock>>,
     c: &mut Context,
-) -> Vec<mir::Ref> {
-    let mut refs = lower_lvalue(access.aggregate(), basic_block, c);
+) -> Result<Vec<mir::Ref>, ()> {
+    let mut refs = lower_lvalue(access.aggregate(), basic_block, c)?;
     let ty = c.typing.expression_types[&access.aggregate().unmanaged()];
     assert_eq!(ty::Shape::Flat, ty.shape);
     let ty::Base::Struct(ty) = ty.base else {
@@ -489,28 +565,28 @@ fn lower_lvalue_field_access(
         })
         .unwrap();
     let range = c.layouts[&ty.unmanaged()][field_index];
-    refs.drain(range).collect()
+    Ok(refs.drain(range).collect())
 }
 
 fn lower_call(
     call: ast::FunctionCall,
-    basic_block: Id<mir::BasicBlock>,
+    basic_block: Option<Id<mir::BasicBlock>>,
     c: &mut Context,
-) -> Vec<mir::Value> {
+) -> Result<Vec<mir::Value>, ()> {
     let mut values = Vec::<Vec<mir::Value>>::new();
     let mut lists = None;
     let mut refs = None;
 
     for argument in call.arguments() {
         match c.typing.expression_types[&argument.unmanaged()].shape {
-            ty::Shape::Flat => values.push(lower_value_expression(argument, basic_block, c)),
+            ty::Shape::Flat => values.push(lower_value_expression(argument, basic_block, c)?),
             ty::Shape::List => {
                 assert!(lists.is_none());
-                lists = Some(lower_list_expression(argument, basic_block, c));
+                lists = Some(lower_list_expression(argument, basic_block, c)?);
             }
             ty::Shape::Ref => {
                 assert!(refs.is_none());
-                refs = Some(lower_ref_expression(argument, basic_block, c));
+                refs = Some(lower_ref_expression(argument, basic_block, c)?);
             }
         }
     }
@@ -518,7 +594,7 @@ fn lower_call(
     let function_like = c.typing.resolved_calls[&call.unmanaged()];
     let Some(function) = ast::Function::cast(function_like.syntax()) else {
         assert!(ast::Struct::cast(function_like.syntax()).is_some());
-        return values.into_iter().flatten().collect();
+        return Ok(values.into_iter().flatten().collect());
     };
 
     assert!(
@@ -526,10 +602,18 @@ fn lower_call(
         "inline functions emit diagnostics during type checking"
     );
 
+    let basic_block = basic_block.ok_or_else(|| {
+        c.diagnostics.error(
+            "non-constructor function calls are not supported in constants",
+            [primary(call.syntax().span(), "")],
+        );
+    })?;
+
     if function.body().is_none() {
         let lists = lists.as_deref().unwrap_or_default();
         let refs = refs.as_deref().unwrap_or_default();
-        return lower_intrinsic_call(function, &values, lists, refs, basic_block, c);
+        let result = lower_intrinsic_call(function, &values, lists, refs, basic_block, c);
+        return Ok(result);
     }
 
     let function = c.function_bodies[&function.unmanaged()];
@@ -542,10 +626,12 @@ fn lower_call(
     let return_value_count = c.program.function_signatures[&function]
         .return_value_count()
         .unwrap_or_default();
-    Vec::from_fn(return_value_count, |index| mir::Value::Returned {
-        callee: function,
-        index,
-    })
+    Ok(Vec::from_fn(return_value_count, |index| {
+        mir::Value::Returned {
+            callee: function,
+            index,
+        }
+    }))
 }
 
 fn lower_intrinsic_call(
@@ -665,6 +751,36 @@ fn load(
         .iter()
         .map(|&it| mir::Value::Op(it))
         .collect()
+}
+
+pub fn eval_literal(literal: ast::Literal, code_map: &codemap::CodeMap) -> mir::Constant {
+    match literal {
+        ast::Literal::DecimalNumber(it) => {
+            let span = it.syntax().span();
+            let file = code_map.find_file(span.low());
+            let number = file.source_slice(span).parse().unwrap();
+            mir::Constant::Num(number)
+        }
+        ast::Literal::String(it) => mir::Constant::String(it.syntax().span().low()),
+        ast::Literal::BinaryNumber(it) => float(2, it.syntax(), code_map),
+        ast::Literal::OctalNumber(it) => float(8, it.syntax(), code_map),
+        ast::Literal::HexadecimalNumber(it) => float(16, it.syntax(), code_map),
+        ast::Literal::KwFalse(_) => mir::Constant::Bool(false),
+        ast::Literal::KwTrue(_) => mir::Constant::Bool(true),
+    }
+}
+
+fn float(radix: u32, node: cst::Node<K>, code_map: &codemap::CodeMap) -> mir::Constant {
+    let span = node.span();
+    let text = code_map.find_file(span.low()).source_slice(span);
+    let sign = if text.starts_with('-') { -1.0 } else { 1.0 };
+    let text = &text.strip_prefix(['+', '-']).unwrap_or(text)[2..];
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "These are float literals. `u64` is only used as an implementation detail."
+    )]
+    let number = u64::from_str_radix(text, radix).unwrap() as f64 * sign;
+    mir::Constant::Num(number)
 }
 
 fn one<T>(values: Vec<T>) -> T {

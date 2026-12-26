@@ -525,7 +525,6 @@ impl<'src> Lvalue<'src> {
 }
 
 node!(ListConstructor);
-node_unmanaged!(ListConstructor -> ListConstructorUnmanaged);
 
 impl<'src> ListConstructor<'src> {
     pub fn iter(self) -> impl Iterator<Item = Expression<'src>> {
