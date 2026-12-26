@@ -1,11 +1,11 @@
-use crate::{ast, mir};
+use crate::{ast, mir, parser};
 use map::Id;
 use sb3_builder::{self as sb3, block};
 use std::{collections::HashMap, fs::File};
 
 pub fn compile(
     code_map: &codemap::CodeMap,
-    string_literals: &HashMap<codemap::Pos, String>,
+    string_literals: &HashMap<codemap::Pos, parser::StringLiteral>,
     ast: ast::Program,
     mir: &mir::Program,
     output_path: &str,
@@ -25,8 +25,10 @@ pub fn compile(
         };
 
         for costume in sprite.costumes() {
-            let costume_name = &string_literals[&costume.name().span().low()];
-            let path = string_literals[&costume.path().unwrap().span().low()].as_ref();
+            let costume_name = &string_literals[&costume.name().span().low()].get(code_map);
+            let path = string_literals[&costume.path().unwrap().span().low()]
+                .get(code_map)
+                .as_ref();
             target.add_costume(
                 sb3::Costume::from_file(costume_name, path).map_err(|err| err.to_string())?,
             );
@@ -34,7 +36,9 @@ pub fn compile(
 
         let constant = |it: mir::Constant| match it {
             mir::Constant::Num(n) => sb3::Constant::Number(n),
-            mir::Constant::String(s) => sb3_builder::Constant::String(&string_literals[&s]),
+            mir::Constant::String(s) => {
+                sb3_builder::Constant::String(string_literals[&s].get(code_map))
+            }
             mir::Constant::Bool(b) => sb3::Constant::String(if b { "true" } else { "false" }),
         };
 
@@ -128,7 +132,7 @@ struct Compiler<'src, 'project> {
     points: HashMap<Id<mir::BasicBlock>, sb3::InsertionPoint<'src>>,
     code_map: &'src codemap::CodeMap,
     mir: &'src mir::Program<'src>,
-    string_literals: &'src HashMap<codemap::Pos, String>,
+    string_literals: &'src HashMap<codemap::Pos, parser::StringLiteral>,
 }
 
 impl<'src> Compiler<'src, '_> {
@@ -137,13 +141,13 @@ impl<'src> Compiler<'src, '_> {
             mir::FunctionSignature::WhenFlagClicked => {
                 self.target.start_script(block::when_flag_clicked());
             }
-            mir::FunctionSignature::WhenKeyPressed { key } => self
-                .target
-                .start_script(block::when_key_pressed(&self.string_literals[&key])),
+            mir::FunctionSignature::WhenKeyPressed { key } => self.target.start_script(
+                block::when_key_pressed(self.string_literals[&key].get(self.code_map)),
+            ),
             mir::FunctionSignature::WhenCloned => self.target.start_script(block::when_cloned()),
-            mir::FunctionSignature::WhenReceived { message } => self
-                .target
-                .start_script(block::when_received(&self.string_literals[&message])),
+            mir::FunctionSignature::WhenReceived { message } => self.target.start_script(
+                block::when_received(self.string_literals[&message].get(self.code_map)),
+            ),
             mir::FunctionSignature::Normal { .. } => {
                 let _: sb3::InsertionPoint =
                     self.target.insert_at(self.points.remove(&body).unwrap());
@@ -321,7 +325,9 @@ impl<'src> Compiler<'src, '_> {
             mir::Value::Op(op) => self.ops.remove(&op).unwrap(),
             mir::Value::Returned { callee, index } => self.returns[&callee][index].into(),
             mir::Value::Constant(mir::Constant::Num(n)) => n.into(),
-            mir::Value::Constant(mir::Constant::String(s)) => (&*self.string_literals[&s]).into(),
+            mir::Value::Constant(mir::Constant::String(s)) => {
+                self.string_literals[&s].get(self.code_map).into()
+            }
             mir::Value::Constant(mir::Constant::Bool(b)) => if b { "true" } else { "false" }.into(),
         }
     }

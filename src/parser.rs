@@ -5,7 +5,7 @@ use std::collections::HashMap;
 pub fn parse(
     file: &codemap::File,
     builder: &mut cst::Builder<K>,
-    string_literals: &mut HashMap<codemap::Pos, String>,
+    string_literals: &mut HashMap<codemap::Pos, StringLiteral>,
     diagnostics: &mut Diagnostics,
     builtin: bool,
 ) {
@@ -35,13 +35,39 @@ pub fn parse(
     .parse();
 }
 
-fn parse_string_literal(text: &str, span: Span, diagnostics: &mut Diagnostics) -> Option<String> {
+pub struct StringLiteral(StringLiteralRepr);
+
+impl StringLiteral {
+    pub fn get<'src>(&'src self, code_map: &'src codemap::CodeMap) -> &'src str {
+        match &self.0 {
+            StringLiteralRepr::Borrowed(span) => code_map.find_file(span.low()).source_slice(*span),
+            StringLiteralRepr::Owned(s) => s,
+        }
+    }
+}
+
+enum StringLiteralRepr {
+    Borrowed(Span),
+    Owned(String),
+}
+
+fn parse_string_literal(
+    text: &str,
+    span: Span,
+    diagnostics: &mut Diagnostics,
+) -> Option<StringLiteral> {
+    if text.ends_with('"') && !text.contains('\n') {
+        return Some(StringLiteral(StringLiteralRepr::Borrowed(
+            span.subspan(0, span.len().strict_sub(1)),
+        )));
+    }
+
     let mut res = Some(String::with_capacity(text.len() - 1));
     let mut chars = text.chars();
     assert_eq!(chars.next(), Some('"'));
     while let Some(c) = chars.next() {
         match c {
-            '"' => return res,
+            '"' => return res.map(StringLiteralRepr::Owned).map(StringLiteral),
             '\\' => match chars.next().or_else(|| {
                 let end = span.len();
                 let backslash = span.subspan(end - 1, end);
