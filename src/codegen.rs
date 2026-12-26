@@ -13,113 +13,125 @@ pub fn compile(
     let mut project = sb3::Project::default();
     let mut output_file = File::create(output_path).map_err(|err| err.to_string())?;
     for sprite in ast.documents().flat_map(ast::Document::sprites) {
-        let mut target = {
-            let span = sprite.name().unwrap().span();
-            let file = code_map.find_file(span.low());
-            let name = file.source_slice(span);
-            if name == "Stage" {
-                project.stage()
-            } else {
-                project.add_sprite(name)
-            }
-        };
-
-        for costume in sprite.costumes() {
-            let costume_name = &string_literals[&costume.name().span().low()].get(code_map);
-            let path = string_literals[&costume.path().unwrap().span().low()]
-                .get(code_map)
-                .as_ref();
-            target.add_costume(
-                sb3::Costume::from_file(costume_name, path).map_err(|err| err.to_string())?,
-            );
-        }
-
-        let constant = |it: mir::Constant| match it {
-            mir::Constant::Num(n) => sb3::Constant::Number(n),
-            mir::Constant::String(s) => {
-                sb3_builder::Constant::String(string_literals[&s].get(code_map))
-            }
-            mir::Constant::Bool(b) => sb3::Constant::String(if b { "true" } else { "false" }),
-        };
-
-        let variables = mir
-            .variables
-            .iter()
-            .enumerate()
-            .map(|(index, (id, &mir::Variable { value }))| {
-                let name = format!("v{index}");
-                let value = constant(value);
-                (id, target.add_variable(sb3::Variable { name, value }))
-            })
-            .collect();
-
-        let lists = mir
-            .lists
-            .iter()
-            .enumerate()
-            .map(|(index, (id, mir::List { items }))| {
-                let name = format!("l{index}");
-                let items = items.iter().map(|&it| constant(it)).collect();
-                (id, target.add_list(sb3::List { name, items }))
-            })
-            .collect();
-
-        let returns = mir
-            .function_signatures
-            .iter()
-            .filter_map(|(big, it)| Some((big, it.return_value_count()?)))
-            .enumerate()
-            .map(|(big, (&function, return_value_count))| {
-                let return_variables = Vec::from_fn(return_value_count, |little| {
-                    let name = format!("r{big}.{little}");
-                    let value = sb3::Constant::Number(0.0);
-                    target.add_variable(sb3::Variable { name, value })
-                });
-                (function, return_variables)
-            })
-            .collect();
-
-        let (procedures, points) = mir
-            .function_signatures
-            .iter()
-            .filter_map(|(&basic_block, &it)| {
-                let mir::FunctionSignature::Normal {
-                    name,
-                    parameter_count,
-                    ..
-                } = it
-                else {
-                    return None;
-                };
-                let parameters = (0..parameter_count).map(|index| sb3::Parameter {
-                    name: format!("{name}.{index}"),
-                    kind: sb3::ParameterKind::StringOrNumber,
-                });
-                let (procedure, point) = target.add_procedure(name, parameters);
-                Some(((basic_block, procedure), (basic_block, point)))
-            })
-            .collect();
-
-        let mut compiler = Compiler {
-            target,
-            ops: HashMap::new(),
-            variables,
-            lists,
-            returns: &returns,
-            procedures: &procedures,
-            points,
-            code_map,
-            mir,
-            string_literals,
-        };
-
-        for (&body, &it) in &mir.function_signatures {
-            compiler.function(it, body);
-        }
+        compile_sprite(sprite, code_map, string_literals, mir, &mut project)?;
     }
     project
         .finish(&mut output_file)
         .map_err(|err| err.to_string())
+}
+
+fn compile_sprite<'src>(
+    sprite: ast::Sprite,
+    code_map: &'src codemap::CodeMap,
+    string_literals: &'src HashMap<codemap::Pos, parser::StringLiteral>,
+    mir: &'src mir::Program,
+    project: &mut sb3_builder::Project<'src>,
+) -> Result<(), String> {
+    let mut target = {
+        let span = sprite.name().unwrap().span();
+        let file = code_map.find_file(span.low());
+        let name = file.source_slice(span);
+        if name == "Stage" {
+            project.stage()
+        } else {
+            project.add_sprite(name)
+        }
+    };
+
+    for costume in sprite.costumes() {
+        let costume_name = &string_literals[&costume.name().span().low()].get(code_map);
+        let path = string_literals[&costume.path().unwrap().span().low()]
+            .get(code_map)
+            .as_ref();
+        target.add_costume(
+            sb3::Costume::from_file(costume_name, path).map_err(|err| err.to_string())?,
+        );
+    }
+
+    let constant = |it: mir::Constant| match it {
+        mir::Constant::Num(n) => sb3::Constant::Number(n),
+        mir::Constant::String(s) => {
+            sb3_builder::Constant::String(string_literals[&s].get(code_map))
+        }
+        mir::Constant::Bool(b) => sb3::Constant::String(if b { "true" } else { "false" }),
+    };
+
+    let variables = mir
+        .variables
+        .iter()
+        .enumerate()
+        .map(|(index, (id, &mir::Variable { value }))| {
+            let name = format!("v{index}");
+            let value = constant(value);
+            (id, target.add_variable(sb3::Variable { name, value }))
+        })
+        .collect();
+
+    let lists = mir
+        .lists
+        .iter()
+        .enumerate()
+        .map(|(index, (id, mir::List { items }))| {
+            let name = format!("l{index}");
+            let items = items.iter().map(|&it| constant(it)).collect();
+            (id, target.add_list(sb3::List { name, items }))
+        })
+        .collect();
+
+    let returns = mir
+        .function_signatures
+        .iter()
+        .filter_map(|(big, it)| Some((big, it.return_value_count()?)))
+        .enumerate()
+        .map(|(big, (&function, return_value_count))| {
+            let return_variables = Vec::from_fn(return_value_count, |little| {
+                let name = format!("r{big}.{little}");
+                let value = sb3::Constant::Number(0.0);
+                target.add_variable(sb3::Variable { name, value })
+            });
+            (function, return_variables)
+        })
+        .collect();
+
+    let (procedures, points) = mir
+        .function_signatures
+        .iter()
+        .filter_map(|(&basic_block, &it)| {
+            let mir::FunctionSignature::Normal {
+                name,
+                parameter_count,
+                ..
+            } = it
+            else {
+                return None;
+            };
+            let parameters = (0..parameter_count).map(|index| sb3::Parameter {
+                name: format!("{name}.{index}"),
+                kind: sb3::ParameterKind::StringOrNumber,
+            });
+            let (procedure, point) = target.add_procedure(name, parameters);
+            Some(((basic_block, procedure), (basic_block, point)))
+        })
+        .collect();
+
+    let mut compiler = Compiler {
+        target,
+        ops: HashMap::new(),
+        variables,
+        lists,
+        returns: &returns,
+        procedures: &procedures,
+        points,
+        code_map,
+        mir,
+        string_literals,
+    };
+
+    for (&body, &it) in &mir.function_signatures {
+        compiler.function(it, body);
+    }
+
+    Ok(())
 }
 
 struct Compiler<'src, 'project> {
