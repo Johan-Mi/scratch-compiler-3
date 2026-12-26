@@ -211,7 +211,7 @@ fn lower_statement(statement: ast::Statement, basic_block: Id<mir::BasicBlock>, 
 }
 
 fn lower_let(it: ast::Let, basic_block: Option<Id<mir::BasicBlock>>, c: &mut Context) {
-    let variable = it.variable().unwrap().unmanaged();
+    let node = it.variable().unwrap().unmanaged();
     let initializer = it.initializer().unwrap();
     match c.typing.expression_types[&initializer.unmanaged()].shape {
         ty::Shape::Flat => {
@@ -219,11 +219,11 @@ fn lower_let(it: ast::Let, basic_block: Option<Id<mir::BasicBlock>>, c: &mut Con
             else {
                 return;
             };
-            let variables = Vec::from_fn(values.len(), |_| {
-                let value = mir::Constant::PLACEHOLDER;
-                c.program.variables.insert(mir::Variable { value })
-            });
-            if let Some(basic_block) = basic_block {
+            let variables = if let Some(basic_block) = basic_block {
+                let variables = Vec::from_fn(values.len(), |_| {
+                    let value = mir::Constant::PLACEHOLDER;
+                    c.program.variables.insert(mir::Variable { value })
+                });
                 let stores = std::iter::zip(&variables, values).map(|(&mir_variable, value)| {
                     c.program.ops.insert(mir::Op::Store {
                         target: mir::Ref::Variable(mir_variable),
@@ -231,23 +231,31 @@ fn lower_let(it: ast::Let, basic_block: Option<Id<mir::BasicBlock>>, c: &mut Con
                     })
                 });
                 c.program.basic_blocks[basic_block].0.extend(stores);
-                let node = it.variable().unwrap().unmanaged();
-                assert!(c.variables.insert(node, variables).is_none());
+                variables
             } else {
-                todo!()
-            }
+                values
+                    .iter()
+                    .map(|&value| {
+                        let mir::Value::Constant(value) = value else {
+                            unreachable!();
+                        };
+                        c.program.variables.insert(mir::Variable { value })
+                    })
+                    .collect()
+            };
+            assert!(c.variables.insert(node, variables).is_none());
         }
         ty::Shape::List => {
             let Ok(list) = lower_list_expression(initializer, basic_block, c) else {
                 return;
             };
-            assert!(c.list_constants.insert(variable, list).is_none());
+            assert!(c.list_constants.insert(node, list).is_none());
         }
         ty::Shape::Ref => {
             let Ok(r#ref) = lower_ref_expression(initializer, basic_block, c) else {
                 return;
             };
-            assert!(c.ref_constants.insert(variable, r#ref).is_none());
+            assert!(c.ref_constants.insert(node, r#ref).is_none());
         }
     }
 }
