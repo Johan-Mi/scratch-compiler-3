@@ -56,7 +56,7 @@ fn parse_string_literal(
     span: Span,
     diagnostics: &mut Diagnostics,
 ) -> Option<StringLiteral> {
-    if text.ends_with('"') && !text.contains('\n') {
+    if 1 < text.len() && text.ends_with('"') && !text.contains('\n') {
         return Some(StringLiteral(StringLiteralRepr::Borrowed(
             span.subspan(0, span.len().strict_sub(1)),
         )));
