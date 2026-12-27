@@ -1,0 +1,3 @@
+disallowed-types = [
+  { path = "std::boxed::Box", reason = "bragging rights" },
+]
