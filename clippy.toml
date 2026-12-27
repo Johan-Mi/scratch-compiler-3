@@ -1,3 +1,5 @@
 disallowed-types = [
   { path = "std::boxed::Box", reason = "bragging rights" },
+  { path = "std::rc::Rc", reason = "bragging rights" },
+  { path = "std::sync::Arc", reason = "bragging rights" },
 ]
