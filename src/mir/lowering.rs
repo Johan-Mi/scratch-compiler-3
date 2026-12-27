@@ -386,9 +386,9 @@ fn lower_list_constructor(
 ) -> Result<Vec<Id<mir::List>>, ()> {
     let base = c.typing.expression_types[&unmanaged].base;
     let size = ty::layout::size(base, c.layouts);
-    let lists = Vec::from_fn(size, |_| c.program.lists.insert(mir::List::default()));
 
     if let Some(basic_block) = basic_block {
+        let lists = Vec::from_fn(size, |_| c.program.lists.insert(mir::List::default()));
         c.program.basic_blocks[basic_block].0.extend(
             lists
                 .iter()
@@ -401,11 +401,23 @@ fn lower_list_constructor(
                     .map(|(&list, value)| c.program.ops.insert(mir::Op::Push { list, value })),
             );
         }
+        Ok(lists)
     } else {
-        todo!()
+        let mut initializers = Vec::from_fn(size, |_| Vec::new());
+        for item in it.iter() {
+            let item = lower_value_expression(item, None, c)?;
+            for (initializer, value) in std::iter::zip(&mut initializers, item) {
+                let mir::Value::Constant(value) = value else {
+                    unreachable!()
+                };
+                initializer.push(value);
+            }
+        }
+        Ok(initializers
+            .into_iter()
+            .map(|initializer| c.program.lists.insert(mir::List { items: initializer }))
+            .collect())
     }
-
-    Ok(lists)
 }
 
 fn lower_ref_expression(
