@@ -92,6 +92,11 @@ fn real_main(code_map: &mut CodeMap, diagnostics: &mut Diagnostics) -> Result<()
         &typing,
         &layouts,
     );
+
+    if diagnostics.have_errors() {
+        return Err(());
+    }
+
     mir::linearity::spill(&mut mir);
 
     #[cfg(debug_assertions)]
