@@ -1,30 +1,36 @@
 use super::{Base, Shape, Type};
 use crate::ast;
 use crate::diagnostics::{Diagnostics, primary};
-use std::{collections::HashMap, ops::Range};
+use std::{collections::HashMap, range::Range};
 
-pub struct Layout(Vec<usize>);
-
-impl Layout {
-    pub fn size(&self) -> usize {
-        self.0.last().copied().unwrap_or(0)
-    }
-
-    pub fn field(&self, index: usize) -> Range<usize> {
-        let end = self.0[index];
-        let start = index.checked_sub(1).map_or(0, |prev| self.0[prev]);
-        start..end
-    }
+pub struct S {
+    ranges: HashMap<ast::StructUnmanaged, Range<usize>>,
+    ends: Vec<usize>,
 }
 
-pub type S = HashMap<ast::StructUnmanaged, Layout>;
+impl S {
+    fn size(&self, r#struct: ast::StructUnmanaged) -> Option<usize> {
+        let range = *self.ranges.get(&r#struct)?;
+        Some(self.ends[range].last().copied().unwrap_or(0))
+    }
+
+    pub fn field(&self, r#struct: ast::StructUnmanaged, index: usize) -> Range<usize> {
+        let fields = &self.ends[self.ranges[&r#struct]];
+        let end = fields[index];
+        let start = index.checked_sub(1).map_or(0, |prev| fields[prev]);
+        (start..end).into()
+    }
+}
 
 pub fn s<'src>(
     ast: ast::Program<'src>,
     type_expressions: &'src HashMap<ast::TypeExpressionUnmanaged, Type>,
     diagnostics: &mut Diagnostics,
 ) -> S {
-    let mut layouts = S::new();
+    let mut layouts = S {
+        ranges: HashMap::new(),
+        ends: Vec::new(),
+    };
 
     let mut tarjan = scc::Tarjan::default();
 
@@ -61,14 +67,18 @@ pub fn s<'src>(
             return;
         }
 
-        let mut end = 0;
-        let layout = it
+        let mut struct_size = 0;
+        let layout: Vec<usize> = it
             .parameters()
             .map(|field| type_expressions[&field.ty().unwrap().unmanaged()])
             .inspect(|ty| assert_eq!(Shape::Flat, ty.shape))
-            .map(|ty| (end += size(ty.base, &layouts), end).1)
+            .map(|ty| (struct_size += size(ty.base, &layouts), struct_size).1)
             .collect();
-        assert!(layouts.insert(it.unmanaged(), Layout(layout)).is_none());
+        let start = layouts.ends.len();
+        layouts.ends.extend(layout);
+        let end = layouts.ends.len();
+        let range = (start..end).into();
+        assert!(layouts.ranges.insert(it.unmanaged(), range).is_none());
     };
 
     for it in ast.documents().flat_map(ast::Document::structs) {
@@ -84,7 +94,7 @@ pub fn size(base: Base, layouts: &S) -> usize {
         Base::Num | Base::String | Base::Bool => 1,
         // Recursive structs default to size 0, which is fine since they emit errors,
         // thereby preventing us from ever using any layouts.
-        Base::Struct(it) => layouts.get(&it.unmanaged()).map_or(0, Layout::size),
+        Base::Struct(it) => layouts.size(it.unmanaged()).unwrap_or(0),
         Base::Generic(_) => unreachable!(),
     }
 }

@@ -509,7 +509,7 @@ fn lower_field_access(
                 .is_some_and(|it| file.source_slice(it.syntax().span()) == field_name)
         })
         .unwrap();
-    let range = c.layouts[&ty.unmanaged()].field(field_index);
+    let range = c.layouts.field(ty.unmanaged(), field_index);
     Ok(values.drain(range).collect())
 }
 
@@ -584,7 +584,7 @@ fn lower_lvalue_field_access(
                 .is_some_and(|it| file.source_slice(it.syntax().span()) == name)
         })
         .unwrap();
-    let range = c.layouts[&ty.unmanaged()].field(field_index);
+    let range = c.layouts.field(ty.unmanaged(), field_index);
     Ok(refs.drain(range).collect())
 }
 
