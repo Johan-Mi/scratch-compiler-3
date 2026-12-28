@@ -74,7 +74,7 @@ pub fn lower<'src>(
 fn lower_function_signature<'src>(
     code_map: &'src codemap::CodeMap,
     typing: &ty::Ping,
-    layouts: &HashMap<ast::StructUnmanaged, Vec<std::range::Range<usize>>>,
+    layouts: &ty::layout::S,
     function: ast::Function,
 ) -> mir::FunctionSignature<'src> {
     let pos = function.syntax().span().low();
