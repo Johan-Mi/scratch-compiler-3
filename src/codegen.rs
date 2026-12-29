@@ -25,7 +25,7 @@ fn compile_sprite<'src>(
     code_map: &'src codemap::CodeMap,
     string_literals: &'src HashMap<codemap::Pos, parser::StringLiteral>,
     mir: &'src mir::Program,
-    project: &mut sb3_builder::Project<'src>,
+    project: &mut sb3::Project<'src>,
 ) -> Result<(), String> {
     let mut target = {
         let span = sprite.name().unwrap().span();
@@ -50,9 +50,7 @@ fn compile_sprite<'src>(
 
     let constant = |it: mir::Constant| match it {
         mir::Constant::Num(n) => sb3::Constant::Number(n),
-        mir::Constant::String(s) => {
-            sb3_builder::Constant::String(string_literals[&s].get(code_map))
-        }
+        mir::Constant::String(s) => sb3::Constant::String(string_literals[&s].get(code_map)),
         mir::Constant::Bool(b) => sb3::Constant::String(if b { "true" } else { "false" }),
     };
 
