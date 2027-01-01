@@ -137,7 +137,9 @@ fn lower_statement(statement: ast::Statement, basic_block: Id<mir::BasicBlock>, 
             else {
                 return;
             };
-            let condition = one(condition);
+            let [condition] = *condition else {
+                unreachable!();
+            };
             let then = lower_block(it.then().unwrap(), c);
             let r#else = c.program.basic_blocks.insert(mir::BasicBlock(Vec::new()));
             if let Some(else_clause) = it.else_clause() {
@@ -184,7 +186,7 @@ fn lower_statement(statement: ast::Statement, basic_block: Id<mir::BasicBlock>, 
             else {
                 return;
             };
-            let times = one(times);
+            let [times] = *times else { unreachable!() };
             let body = lower_block(it.body().unwrap(), c);
             let op = c.program.ops.insert(mir::Op::For {
                 variable,
@@ -280,7 +282,9 @@ fn lower_while(
     let Ok(condition) = lower_value_expression(condition, Some(condition_block), c) else {
         return;
     };
-    let mut condition = one(condition);
+    let [mut condition] = *condition else {
+        unreachable!();
+    };
     match kind {
         LoopKind::While => {}
         LoopKind::Until => {
@@ -550,11 +554,8 @@ fn lower_index<'src>(
     c: &mut Context,
 ) -> Result<impl Iterator<Item = mir::Ref> + 'src, ()> {
     let lists = lower_list_expression(it.lhs().unwrap(), Some(basic_block), c)?;
-    let index = one(lower_value_expression(
-        it.rhs().unwrap(),
-        Some(basic_block),
-        c,
-    )?);
+    let index = lower_value_expression(it.rhs().unwrap(), Some(basic_block), c)?;
+    let [index] = *index else { unreachable!() };
     Ok(lists
         .into_iter()
         .map(move |list| mir::Ref::List { list, index }))
@@ -801,8 +802,4 @@ fn float(radix: u32, node: cst::Node<K>, code_map: &codemap::CodeMap) -> mir::Co
     )]
     let number = u64::from_str_radix(text, radix).unwrap() as f64 * sign;
     mir::Constant::Num(number)
-}
-
-fn one<T>(values: Vec<T>) -> T {
-    <(_,)>::from(<[_; 1]>::try_from(values).unwrap_or_else(|_| unreachable!())).0
 }
